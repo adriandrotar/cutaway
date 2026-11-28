@@ -1,7 +1,7 @@
 # A trailer for Tessera (github.com/adriandrotar/tessera-world), filmed from its live map: a canvas app that
 # polls its server every second. Cutaway starts the world, films it and stops it again.
 #
-#   pip install tessera-world "cutaway[chatterbox,check]"
+#   pip install "git+https://github.com/adriandrotar/tessera-world" "cutaway[chatterbox,check]"
 #   tessera new demo && tessera run demo --fast --days 12     # grow a world first (a few minutes)
 #   cutaway make examples/tessera
 title = "Tessera"
