@@ -2,12 +2,15 @@
 frame. Uses a bundled ffmpeg (imageio-ffmpeg) unless CUTAWAY_FFMPEG points at another."""
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
 import wave
 from pathlib import Path
 
 import imageio_ffmpeg
+
+from cutaway.film import local_path
 
 RATE = 48000
 
@@ -87,7 +90,7 @@ def music(choice: str, folder: Path, out: Path, length: float) -> bool:
         run(["-f", "lavfi", "-i", f"aevalsrc='{pad_expression()}':s={RATE}:d={length:.3f}",
              "-af", f"lowpass=f=1400,aecho=0.8:0.7:120|260:0.35|0.25,{fades}", str(out)])
     else:
-        run(["-stream_loop", "-1", "-i", str((folder / choice).expanduser()), "-t", f"{length:.3f}",
+        run(["-stream_loop", "-1", "-i", str(local_path(folder, choice)), "-t", f"{length:.3f}",
              "-af", f"loudnorm=I=-24,{fades}", "-ar", str(RATE), "-ac", "2", str(out)])
     return True
 
@@ -131,7 +134,8 @@ class Encoder:
     def finish(self) -> None:
         assert self.process.stdin is not None
         if not self.process.stdin.closed:
-            self.process.stdin.close()
+            with contextlib.suppress(BrokenPipeError):  # ffmpeg already stopped: its own message says why
+                self.process.stdin.close()
         error = self.process.stderr.read().decode(errors="replace") if self.process.stderr else ""
         if self.process.wait():
             raise MediaError(f"ffmpeg failed while encoding {self.out.name}: {error.strip()[-600:]}")

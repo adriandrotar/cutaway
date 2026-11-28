@@ -86,6 +86,9 @@ def run(args: argparse.Namespace) -> int:
         if not check.available():
             raise FilmError("checking needs Whisper: pip install 'cutaway[check]'")
         voice, clips = narration(film, set())
+        if voice.engine == "silent":
+            print("Nothing to check: the narration is silent.")
+            return 0
         listen(film, voice, clips, str(film.voice.settings.get("check_model", check.DEFAULT_MODEL)))
     return 0
 

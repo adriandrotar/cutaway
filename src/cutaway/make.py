@@ -1,6 +1,7 @@
 """The steps that turn a film.toml into a video: narrate, check, time, mix, record and encode; and the live preview."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import sys
@@ -42,7 +43,7 @@ def listen(film: Film, voice: Voice, clips: dict[str, Path], model: str) -> dict
     script = {line.key: line.text for line in voices.lines_of(film)}
     passed_file = film.work / "checked.json"
     passed: set[str] = set(json.loads(passed_file.read_text())) if passed_file.exists() else set()
-    todo = {key: clip for key, clip in clips.items() if f"{clip.name}:{model}" not in passed}
+    todo = {key: clip for key, clip in clips.items() if heard_key(clip, model) not in passed}
     if not todo:
         print("✓ Narration checked (no line changed since)")
         return clips
@@ -50,7 +51,7 @@ def listen(film: Film, voice: Voice, clips: dict[str, Path], model: str) -> dict
         results = check.listen(todo, script, model)
         for result in results:
             if result.ok:
-                passed.add(f"{todo[result.key].name}:{model}")
+                passed.add(heard_key(todo[result.key], model))
                 print(f"  ✓ {result.key}")
             else:
                 print(f"  ✗ {result.key}: missing “{' '.join(result.missing)}” (heard: “{result.heard}”)")
@@ -67,6 +68,11 @@ def listen(film: Film, voice: Voice, clips: dict[str, Path], model: str) -> dict
         f"words are missing from: {', '.join(sorted(failing))}. Retake them with `cutaway narrate FILM --redo "
         f"{' '.join(sorted(failing))}`, reword the line (names are the usual trouble), or render anyway with "
         "--no-check.")
+
+
+def heard_key(clip: Path, model: str) -> str:
+    """What a passed check is remembered by: the sound itself, so a re-recorded take is listened to again."""
+    return f"{hashlib.sha256(clip.read_bytes()).hexdigest()[:16]}:{model}"
 
 
 def timing(film: Film, clips: dict[str, Path]) -> Plan:

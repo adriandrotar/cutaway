@@ -3,6 +3,7 @@ the actions (click, type, scroll…) done to it as real input. Also serves a loc
 from __future__ import annotations
 
 import base64
+import contextlib
 import functools
 import http.server
 import json
@@ -20,13 +21,15 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
+from typing import Any
 
-from playwright.sync_api import Browser, Error, Page, Playwright, sync_playwright
+from playwright.sync_api import Browser, Error, Page, Playwright, Request, sync_playwright
 
 from cutaway.director import Rect, ScrollPlan
 from cutaway.film import LOGO_TYPES, App, Film, FilmError
 
 ELEMENT_WAIT = 4.0  # real seconds an element may take to appear (data still loading) before it counts as missing
+NAVIGATION_WAIT = 30.0  # real seconds a new page may take to arrive after a click
 
 
 class BrowserError(RuntimeError):
@@ -82,9 +85,11 @@ class FilmPage:
     def __init__(self, page: Page, screen: Screen, recording: bool) -> None:
         self.page = page
         self.recording = recording
-        self.navigated = False
+        self.navigated = False  # a new page has loaded and needs settling
+        self.leaving = False  # a navigation has been asked for but the new page hasn't arrived yet
         self.mouse = (-1.0, -1.0)
         page.on("framenavigated", self.on_navigate)
+        page.on("request", self.on_request)
         self.cdp = page.context.new_cdp_session(page) if recording else None
         if self.cdp:
             # A clipped screenshot resets the page's screen to the session's own settings when it's done; with
@@ -96,6 +101,36 @@ class FilmPage:
     def on_navigate(self, frame: object) -> None:
         if frame == self.page.main_frame:
             self.navigated = True
+            self.leaving = False
+
+    def on_request(self, request: Request) -> None:
+        if request.is_navigation_request() and request.frame == self.page.main_frame:
+            self.leaving = True
+
+    def sync(self) -> None:
+        """Before touching the page: if a click set off a navigation, wait for the new page and let it settle,
+        however slow the server is, rather than acting on the page that's going away."""
+        if self.leaving:
+            try:
+                self.page.wait_for_event("framenavigated", lambda frame: frame == self.page.main_frame,
+                                         timeout=NAVIGATION_WAIT * 1000)
+            except Error:
+                pass  # no new page came (a download, a 204, a cancelled navigation): carry on with this one
+            self.leaving = False
+        if self.navigated:
+            self.settle(0.5)
+
+    def call(self, script: str, arg: object) -> Any:
+        """Runs a script in the page; if the page is swapped while it runs, runs it again on the new page."""
+        self.sync()
+        try:
+            return self.page.evaluate(script, arg)
+        except Error as error:
+            if "context was destroyed" not in str(error) and "navigat" not in str(error):
+                raise
+            self.leaving, self.navigated = False, True
+            self.sync()
+            return self.page.evaluate(script, arg)
 
     def settle(self, seconds: float) -> None:
         """Lets a freshly loaded page finish loading and run for `seconds` (unfilmed) so it starts the film
@@ -113,15 +148,7 @@ class FilmPage:
         self.navigated = False
 
     def frame(self, state: dict[str, object], ms: float) -> tuple[float, float]:
-        if self.navigated:
-            self.settle(0.5)
-        try:
-            x, y = self.page.evaluate("([s, ms]) => window.__cutaway.frame(s, ms)", [state, ms])
-        except Error as error:
-            if "context was destroyed" not in str(error) and "navigat" not in str(error):
-                raise
-            self.settle(0.5)  # the page navigated mid-frame: draw this frame on the new page
-            x, y = self.page.evaluate("([s, ms]) => window.__cutaway.frame(s, ms)", [state, ms])
+        x, y = self.call("([s, ms]) => window.__cutaway.frame(s, ms)", [state, ms])
         return float(x), float(y)
 
     def follow(self, state: dict[str, object]) -> None:
@@ -145,17 +172,21 @@ class FilmPage:
 
     # The director's Page
     def rect(self, selector: str) -> Rect | None:
+        """Where the element is. One that isn't there yet is waited for (up to a few seconds): while recording,
+        the page's clock runs on meanwhile (unfilmed), so things a page shows after a timer appear too."""
         deadline = time.monotonic() + ELEMENT_WAIT
         while True:
-            found = self.page.evaluate("s => window.__cutaway.rect(s)", selector)
+            found = self.call("s => window.__cutaway.rect(s)", selector)
             if found:
                 return Rect(found["x"], found["y"], found["w"], found["h"])
             if time.monotonic() > deadline:
                 return None
-            self.page.wait_for_timeout(100)
+            if self.recording:
+                self.call("ms => window.__cutawayClock.tick(ms)", 100)
+            self.page.wait_for_timeout(50)
 
     def scroll_plan(self, target: str | float, align: str) -> ScrollPlan | None:
-        found = self.page.evaluate("([t, a]) => window.__cutaway.scrollPlan(t, a)", [target, align])
+        found = self.call("([t, a]) => window.__cutaway.scrollPlan(t, a)", [target, align])
         return ScrollPlan(int(found["id"]), float(found["start"]), float(found["end"])) if found else None
 
     def click(self, x: float, y: float) -> None:
@@ -175,7 +206,7 @@ class FilmPage:
         self.navigated = True
 
     def run(self, script: str) -> None:
-        self.page.evaluate(f"async () => {{ {script}\n }}")
+        self.call(f"async () => {{ {script}\n }}", None)
 
 
 @contextmanager
@@ -211,6 +242,18 @@ def logo_uri(logo: Path | None) -> str:
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    """Serves the film's folder, except hidden files and folders (.env, .git, Cutaway's own .cutaway)."""
+
+    def do_GET(self) -> None:  # noqa: N802 - the stdlib's name
+        path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
+        if any(part.startswith(".") for part in path.split("/") if part):
+            self.send_error(404)
+            return
+        super().do_GET()
+
+    def do_HEAD(self) -> None:  # noqa: N802
+        self.do_GET()
+
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002 - the stdlib's name
         pass
 
@@ -268,25 +311,30 @@ def stop(process: subprocess.Popen[bytes]) -> None:
         return
     if sys.platform == "win32":
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True, check=False)
-    else:
-        os.killpg(process.pid, signal.SIGTERM)
+        process.wait(timeout=10)
+        return
+    os.killpg(process.pid, signal.SIGTERM)
     try:
         process.wait(timeout=10)
     except subprocess.TimeoutExpired:
-        if sys.platform != "win32":
-            os.killpg(process.pid, signal.SIGKILL)
-        process.kill()
+        pass
+    # The shell may be gone while something it started ignores SIGTERM: whatever is left of the group goes now.
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(process.pid, signal.SIGKILL)
+    process.wait()
 
 
 @contextmanager
 def film_url(film: Film) -> Iterator[str]:
     """The address to film: the local page served, or the app started, or the URL as given."""
     if film.is_local_page():
-        page = (film.folder / film.url).resolve()
+        path, _, rest = film.url.partition("?") if "?" in film.url else film.url.partition("#")
+        query = ("?" if "?" in film.url else "#") + rest if rest else ""
+        page = (film.folder / path).resolve()
         if not page.is_file() or not page.is_relative_to(film.folder):
             raise FilmError(f"url: {film.url} is neither a web address nor a file in the film's folder")
         with serve(film.folder) as root:
-            yield root + page.relative_to(film.folder).as_posix()
+            yield root + page.relative_to(film.folder).as_posix() + query
     elif film.app:
         with run_app(film.app, film.url, film.folder):
             yield film.url

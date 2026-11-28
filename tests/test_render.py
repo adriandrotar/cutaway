@@ -1,5 +1,6 @@
 """End to end, in a real browser: the clock, the overlay, and whole films rendered to MP4."""
 import re
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -98,7 +99,9 @@ do = [{ click = "#next" }, { click = "#b" }]
 
 def test_app_is_started_and_stopped(tmp_path: Path) -> None:
     (tmp_path / "index.html").write_text("<h1 id=hi>Served by the app</h1>", encoding="utf-8")
-    port = 18765
+    with socket.socket() as probe_socket:  # a port that's free right now
+        probe_socket.bind(("127.0.0.1", 0))
+        port = probe_socket.getsockname()[1]
     (tmp_path / "film.toml").write_text(f"""
 url = "http://127.0.0.1:{port}/"
 music = "none"
@@ -129,3 +132,90 @@ do = [{ click = "#missing" }]
     assert main(["make", str(tmp_path), "--draft"]) == 1
     assert "intro at 0.2s: click '#missing'" in capsys.readouterr().err
     assert not (tmp_path / f"{tmp_path.name}-draft.mp4").exists()
+
+
+def film_folder(tmp_path: Path, page: str, scenes: str, extra: str = "") -> Path:
+    (tmp_path / "p.html").write_text(page, encoding="utf-8")
+    (tmp_path / "film.toml").write_text(f'url = "p.html"\nmusic = "none"\n{extra}\n[voice]\nengine = "silent"\n'
+                                        + scenes, encoding="utf-8")
+    return tmp_path
+
+
+def frame_at(video: Path, seconds: float, x: int, y: int) -> tuple[int, int, int]:
+    raw = subprocess.run([media.ffmpeg(), "-v", "error", "-ss", f"{seconds}", "-i", str(video), "-frames:v", "1",
+                          "-vf", f"crop=1:1:{x}:{y},format=rgb24", "-f", "rawvideo", "-"],
+                         capture_output=True, check=True).stdout
+    return raw[0], raw[1], raw[2]
+
+
+def test_the_clock_keeps_date_and_web_animations_working() -> None:
+    with sync_playwright() as playwright:
+        browser = launch(playwright, headless=True, args=[])
+        page = browser.new_page()
+        page.add_init_script(asset("clock.js"))
+        page.route("http://clock.test/", lambda route: route.fulfill(body="<div id=d></div>", content_type="text/html"))
+        page.goto("http://clock.test/")
+        assert page.evaluate("typeof Date()") == "string"  # without new, as old code does
+        assert page.evaluate("new Date(2020, 0, 2).getFullYear()") == 2020
+        assert page.evaluate("new Date() instanceof Date && Date.now() === new Date().getTime()")
+        page.evaluate("""window.done = false; document.getElementById('d').animate([{opacity: 0}, {opacity: 1}],
+                         500).finished.then(() => { window.done = true; })""")
+        for _ in range(20):
+            page.evaluate("window.__cutawayClock.tick(33)")
+        assert page.evaluate("window.done")  # `await el.animate(...).finished` must not hang a page
+        browser.close()
+
+
+def test_overlay_stays_above_a_modal_dialog(tmp_path: Path) -> None:
+    page = """<body style="margin:0;background:#fff"><dialog id=box style="width:300px;height:120px">
+      <button id=inside style="font-size:30px">Inside</button></dialog>
+      <script>document.getElementById('box').showModal()</script>"""
+    folder = film_folder(tmp_path, page, '[[scene]]\nsay = "Look inside the dialog."\ndo = [{ highlight = "#inside" }]')
+    video = make(load(folder), Options(draft=False, gif=False, poster=False, check=False, out=tmp_path))
+    in_dialog = frame_at(video, 1.5, 1080, 585)  # inside the white dialog, away from the button
+    assert max(in_dialog) < 140  # dimmed: the spotlight is drawn above the dialog, not hidden under it
+
+
+def test_elements_shown_by_a_timer_are_waited_for(tmp_path: Path) -> None:
+    page = """<button id=open style="font-size:30px">Open</button><script>
+      document.getElementById('open').onclick = () => setTimeout(() => {
+        const b = document.createElement('button'); b.id = 'late'; b.textContent = 'Late';
+        document.body.appendChild(b); }, 600);</script>"""
+    folder = film_folder(tmp_path, page, '[[scene]]\nsay = "Open it, then click."\n'
+                                         'do = [{ click = "#open" }, { click = "#late" }]')
+    make(load(folder), Options(draft=True, gif=False, poster=False, check=False, out=tmp_path))
+
+
+def test_a_broken_autoplay_video_does_not_slow_the_render(tmp_path: Path) -> None:
+    import time
+
+    folder = film_folder(tmp_path, '<video autoplay muted src="missing.mp4"></video><h1>Hi</h1>',
+                         '[[scene]]\nsay = "A page with a broken video."')
+    began = time.monotonic()
+    make(load(folder), Options(draft=True, gif=False, poster=False, check=False, out=tmp_path))
+    assert time.monotonic() - began < 20
+
+
+def test_local_url_may_carry_a_query(tmp_path: Path) -> None:
+    folder = film_folder(tmp_path, '<h1 id=q></h1><script>q.textContent = location.search</script>',
+                         '[[scene]]\nsay = "Hi."\ndo = [{ highlight = "#q" }]')
+    toml = folder / "film.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace('url = "p.html"', 'url = "p.html?demo=1"'),
+                    encoding="utf-8")
+    make(load(folder), Options(draft=True, gif=False, poster=False, check=False, out=tmp_path))
+
+
+def test_hidden_files_are_not_served(tmp_path: Path) -> None:
+    import urllib.error
+    import urllib.request
+
+    from cutaway.browser import serve
+
+    (tmp_path / ".env").write_text("SECRET=1", encoding="utf-8")
+    (tmp_path / "p.html").write_text("ok", encoding="utf-8")
+    with serve(tmp_path) as root:
+        assert urllib.request.urlopen(root + "p.html").read() == b"ok"
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(root + ".env")
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(root + "%2Eenv")

@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from cutaway.film import Film
-from cutaway.timeline import CARD_FADE, Plan, Timed, ease, fade
+from cutaway.timeline import CARD_FADE, TYPE_SPEED, Plan, Timed, ease, fade
 
 MOVE = 0.6  # seconds the cursor takes to reach a target
 PRESS_AT = 0.68  # the click lands this long into a click action
@@ -105,9 +105,19 @@ class Director:
         action = timed.action
         where = f"{scene_id} at {event.at:.1f}s: {action.describe()}"
         resolved = self.state.resolved.setdefault(event.action, Resolved())
-        if event.kind == "resolve":
-            self.resolve(event, resolved, page, where)
-            return
+        try:
+            if event.kind == "resolve":
+                self.resolve(event, resolved, page, where)
+            else:
+                self.act(event, resolved, page)
+        except ActionError:
+            raise
+        except Exception as error:  # the browser's own complaint (an unknown key, a script error), with context
+            detail = str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
+            raise ActionError(f"{where}: {detail}") from error
+
+    def act(self, event: Event, resolved: Resolved, page: Page) -> None:
+        action = self.actions[event.action][0].action
         target = resolved.cursor_to
         if event.kind == "click" and target:
             page.click(*target)
@@ -143,6 +153,9 @@ class Director:
                 resolved.camera_to = (frame_rect(rect, self.width, self.height) if scale is None
                                       else centre_rect(rect, float(scale), self.width, self.height))
             self.state.camera = resolved.camera_to
+        elif verb == "highlight" and action.target != "off":
+            if page.rect(str(action.target)) is None:  # a typo would otherwise just film no spotlight
+                raise ActionError(f"{where}: no visible element matches {action.target!r}")
         elif verb == "scroll":
             plan = page.scroll_plan(action.target, str(action.options.get("align", "center")))
             if plan is None:
@@ -214,9 +227,16 @@ class Director:
     def caption(self, t: float) -> dict[str, object]:
         if not self.film.captions:
             return {"o": 0.0}
-        for cue in self.plan.cues:
-            opacity = fade(t, cue.start - 0.15, cue.end + 0.25, 0.2, 0.2)
-            if opacity > 0:
+        cues = self.plan.cues
+        for i, cue in enumerate(cues):
+            # Pieces of one line follow each other with a straight cut; only a line's first piece fades in and
+            # its last fades out, so the caption never blinks between pieces.
+            joined_before = i > 0 and cue.start - cues[i - 1].end < 0.05
+            joined_after = i + 1 < len(cues) and cues[i + 1].start - cue.end < 0.05
+            start = cue.start if joined_before else cue.start - 0.15
+            end = cue.end if joined_after else cue.end + 0.25
+            opacity = fade(t, start, end, 0.0 if joined_before else 0.2, 0.0 if joined_after else 0.2)
+            if opacity > 0 and (t < end or not joined_after):
                 return {"o": opacity, "text": cue.text}
         return {"o": 0.0}
 
@@ -235,7 +255,7 @@ def events_for(actions: list[tuple[Timed, str, float]]) -> list[Event]:
             if "into" in timed.action.options:
                 events.append(Event(start + PRESS_AT, 1, "click", index))
                 first = start + 0.9
-            speed = float(timed.action.options.get("speed", 14.0))
+            speed = float(timed.action.options.get("speed", TYPE_SPEED))
             for i, (offset, char) in enumerate(keystrokes(str(timed.action.target), speed)):
                 events.append(Event(first + offset, 2 + i, "type", index, char))
         elif verb in ("press", "goto", "js"):

@@ -71,7 +71,8 @@ def time_actions(actions: tuple[Action, ...], scene_start: float) -> tuple[Timed
     timed = []
     cursor = scene_start + ACTIONS_AFTER
     for action in actions:
-        start = max(cursor, scene_start + float(action.options["at"])) if "at" in action.options else cursor
+        # `at` counts from when the line starts being spoken, to land an action on a word.
+        start = max(cursor, scene_start + LEAD_IN + float(action.options["at"])) if "at" in action.options else cursor
         length = action_seconds(action)
         timed.append(Timed(action, round(start, 3), round(length, 3)))
         cursor = start + length

@@ -30,7 +30,7 @@ def test_long_actions_stretch_their_scene() -> None:
 def test_actions_run_in_order_and_at_jumps_ahead() -> None:
     film = make([{"say": "x", "do": [{"click": "#a"}, {"wait": 1, "at": 5}, {"hover": "#b", "for": 2}]}])
     timed = time_actions(film.scenes[0].actions, 10.0)  # type: ignore[attr-defined]
-    assert [t.start for t in timed] == [10.2, 15.0, 16.0]
+    assert [t.start for t in timed] == [10.2, 15.4, 16.4]  # `at` counts from when the line starts
     assert [t.duration for t in timed] == [1.0, 1.0, 2.0]
 
 

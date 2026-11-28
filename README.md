@@ -4,6 +4,8 @@
 file. Cutaway records it frame by frame, has it narrated in a natural voice, listens back to check every word was
 said, and hands you a finished MP4 with captions. When your page changes, run it again.
 
+Think of it as [vhs](https://github.com/charmbracelet/vhs) for web apps, with a voice.
+
 [![Cutaway's starter film](docs/demo.gif)](docs/demo.mp4)
 
 *This video is exactly what `cutaway new demo` and `cutaway make demo` produce. [Watch it with sound](docs/demo.mp4).*
@@ -67,6 +69,7 @@ cutaway make demo                  # the video: demo/demo.mp4 and demo/demo.srt
 cutaway make demo --draft          # half size, 15 fps: quick to check
 cutaway make demo --gif --poster   # also a looping GIF for a README, and a still
 cutaway narrate demo --redo intro  # a fresh take of one line
+cutaway check demo                 # listen to the narration for dropped words, without recording
 cutaway voices                     # which voice engines are installed
 ```
 
@@ -79,7 +82,7 @@ subtitle = "A tiny habit tracker"
 url = "page.html"              # a page in this folder, or an address
 size = "1920x1080"             # the page's size in CSS pixels; vertical works too: "1080x1920"
 device = "iPhone 15"           # instead of size: a Playwright device (its screen, pixel density and touch)
-quality = "1080p"              # or "4k": the page drawn at twice the density
+quality = "1080p"              # or "4k": the page drawn at twice the density (3840x2160 at the default size)
 fps = 30                       # 24, 25, 30, 50 or 60
 music = "ambient"              # a quiet synthesised pad, "none", or your own audio file (looped, ducked)
 captions = true                # burned-in captions; an .srt is always written as well
@@ -131,8 +134,8 @@ long as its line or its actions, whichever is longer.
 | `{ goto = "/settings" }` | Opens another page (relative to the current one, or a full address) | |
 | `{ js = "app.reset()" }` | Runs a script in the page | |
 
-Every action also takes `for`, the seconds it should last at least, and `at`, to start it that many seconds into
-the scene and land it on a word. An element that's missing or off screen stops the render with the scene, the
+Every action also takes `for`, the seconds it should last at least, and `at`, to start it that many seconds after
+the line starts being spoken and land it on a word (later, if the actions before it are still running). An element that's missing or off screen stops the render with the scene, the
 time and the action, rather than filming the wrong thing.
 
 ### Voices
@@ -144,10 +147,12 @@ time and the action, rather than filming the wrong thing.
 | `openai` | `alloy`, `onyx`, `nova`, … | Needs `OPENAI_API_KEY`. Settings: `model`, `instructions` ("Calm and warm") |
 | `elevenlabs` | A voice id from your library | Needs `ELEVENLABS_API_KEY`. Setting: `model` |
 | `command` | Passed on as `{voice}` | `command = ["my-tts", "--out", "{out}", "{text}"]` and `extension = "wav"`. On a Mac: `["say", "-o", "{out}", "{text}"]` with `extension = "aiff"` |
-| `files` | | Your own recordings, `voice/<scene id>.wav` (or mp3, m4a, …); `folder` to look elsewhere |
+| `files` | | Your own recordings, `voice/<scene id>.wav` (or mp3, m4a, …), and `voice/end.wav` for the end card's line; `folder` to look elsewhere |
 | `silent` | | No narration, timed at a calm reading pace: for drafting |
 
-API keys are read from the environment only, never from film.toml, so they can't end up in a repository. The
+API keys are read from the environment only, never from film.toml, so they can't end up in a repository. A film
+is code, like a Makefile: `[app]`, `js` and `command` run what they say, and `base_url` decides where a key is sent,
+so render films you trust. The
 ready-made voices are Kokoro voices reading a fixed passage, which Chatterbox copies the style of
 (`tools/make_voices.py` remakes them), so no real person's voice is involved.
 
@@ -157,9 +162,19 @@ missing words is retaken up to twice; with the others, it's reported so you can 
 
 ## Recipes
 
+**A real app.** [examples/tessera](examples/tessera/film.toml) films a live canvas app that polls its server,
+starting and stopping the app itself.
+
 **Rebuild the video in CI on every release**, so it always shows the current product:
 
 ```yaml
+- uses: actions/cache@v4          # the voice model, and lines narrated before
+  with:
+    path: |
+      ~/.cache/cutaway
+      docs/film/.cutaway
+    key: cutaway-${{ hashFiles('docs/film/film.toml') }}
+    restore-keys: cutaway-
 - run: pip install "cutaway[kokoro]" && python -m playwright install --with-deps chromium
 - run: cutaway make docs/film --out dist
 - uses: actions/upload-artifact@v4
@@ -178,7 +193,8 @@ catches a fluffed word in your reading too.
   `requestAnimationFrame`, `Date` and `performance.now()` with a clock that moves only when told, and steps CSS
   animations, transitions and videos through the Web Animations API. For each frame it moves the clock on exactly
   one frame, lets the page draw, and takes a screenshot. Slow pages don't stutter and fast machines don't race.
-  `Math.random` is seeded, so a film renders the same way twice.
+  `Math.random` is seeded, so a film renders the same way twice. (The idea of stepping a page's clock comes from
+  [timesnap](https://github.com/tungs/timesnap); Cutaway adds the CSS and video side, the camera and the voice.)
 - **An overlay nothing can collide with.** The cursor, clicks, spotlight, captions and cards are drawn in a closed
   shadow root over the page, from a state worked out for each frame; the page's CSS can't reach them.
 - **A camera.** Zooming draws the page again at the higher magnification instead of enlarging pixels, so text
@@ -190,7 +206,8 @@ catches a fluffed word in your reading too.
 
 ## Limits
 
-- Frames inside the page (embeds from other sites) and Web Workers keep real time.
+- Frames inside the page (embeds from other sites) and Web Workers keep real time, as do `event.timeStamp` and
+  `requestIdleCallback`.
 - The page's own sound isn't recorded; the narration and music are.
 - Pages behind a login need a way in: a local dev server, a test account your `[app]` sets up, or `type` actions.
 - Sites that block automated browsers may refuse to load.

@@ -144,7 +144,7 @@ def parse(raw: dict[str, object], folder: Path) -> Film:
     if fps not in (24, 25, 30, 50, 60):
         raise FilmError(f"film.toml: fps must be 24, 25, 30, 50 or 60, got {fps}")
     music = top.text("music", default="ambient")
-    if music not in ("ambient", "none") and not (folder / music).expanduser().is_file():
+    if music not in ("ambient", "none") and not local_path(folder, music).is_file():
         raise FilmError(f'film.toml: music file {music} not found (or use "ambient" or "none")')
     name = top.text("name", default=slug(folder.name))
     if not SCENE_ID.match(name):
@@ -177,6 +177,11 @@ def parse(raw: dict[str, object], folder: Path) -> Film:
         settle=top.number("settle", default=1.0), voice=parse_voice(raw.get("voice", {})),
         style=parse_style(raw.get("style", {}), folder), app=app, scenes=scenes,
         end_text=end.text("text", default=""), end_say=end.text("say", default=""))
+
+
+def local_path(folder: Path, value: str) -> Path:
+    """A path from film.toml: ~ for the home folder, absolute as given, otherwise beside film.toml."""
+    return folder / Path(value).expanduser()  # joining an absolute path gives the absolute path
 
 
 def slug(text: str) -> str:
@@ -288,7 +293,7 @@ def parse_style(raw: object, folder: Path) -> Style:
             raise FilmError(f'[style]: {key} must be a colour like "#0d1117", got {value!r}')
     logo = None
     if "logo" in table.raw:
-        logo = (folder / table.text("logo", required=True)).expanduser()
+        logo = local_path(folder, table.text("logo", required=True))
         if logo.suffix.lower() not in LOGO_TYPES or not logo.is_file():
             raise FilmError(f"[style]: logo {logo} must be an existing {', '.join(LOGO_TYPES)} file")
     return Style(colours["background"], colours["text"], colours["accent"], table.text("font", default="system-ui"),

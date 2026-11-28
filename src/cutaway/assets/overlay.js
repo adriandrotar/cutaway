@@ -10,7 +10,7 @@
   let host = null, parts = null;
 
   const CSS = `
-    :host { all: initial; position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; contain: strict }
+    :host { contain: strict }
     * { box-sizing: border-box }
     .page, .screen { position: fixed; left: 0; top: 0; width: ${W}px; height: ${H}px; overflow: hidden }
     .screen { transform-origin: 0 0 }
@@ -48,7 +48,27 @@
     const q = s => root.querySelector(s);
     parts = { spot: q(".spot"), ripple: q(".ripple"), cursor: q(".cursor"), screen: q(".screen"), card: q(".card"),
       title: q(".card h1"), line: q(".card p"), caption: q(".caption") };
+    // Inline and !important: the page's own CSS (and the browser's popover styles) must not move or hide it.
+    host.setAttribute("style", "all: initial !important; position: fixed !important; inset: 0 !important; " +
+      "width: 100vw !important; height: 100vh !important; margin: 0 !important; padding: 0 !important; " +
+      "border: 0 !important; background: transparent !important; overflow: visible !important; " +
+      "z-index: 2147483647 !important; pointer-events: none !important; display: block !important");
+    if (host.showPopover) host.setAttribute("popover", "manual");
     document.documentElement.appendChild(host);
+    topLayer = "";
+  }
+
+  // A modal dialog, popover or fullscreen element sits in the browser's top layer, above any z-index. The overlay
+  // is a popover too, and re-joins the top layer (last in is drawn on top) whenever what's there changes.
+  let topLayer = "";
+  function stayOnTop() {
+    if (!host.showPopover) return;
+    const open = [...document.querySelectorAll(":modal, :popover-open, :fullscreen")].filter(el => el !== host);
+    const now = open.length + ":" + open.map(el => el.tagName + el.id).join(",");
+    if (now === topLayer && host.matches(":popover-open")) return;
+    topLayer = now;
+    if (host.matches(":popover-open")) host.hidePopover();
+    host.showPopover();
   }
 
   function visible(el) {
@@ -75,6 +95,7 @@
 
   function render(s) {
     mount();
+    stayOnTop();
     const [cx, cy, cw, ch] = s.camera, zoom = cw / W;
     parts.screen.style.transform = `translate(${cx}px, ${cy}px) scale(${zoom})`;
     const card = s.card;

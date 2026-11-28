@@ -113,7 +113,7 @@ def test_a_given_scale_is_exact_even_for_a_big_element() -> None:
 
 
 def test_spotlight_fades_in_and_lasts_the_scene() -> None:
-    frames = run(film_with([{"highlight": "#x"}]), FakePage({}), 3.5)
+    frames = run(film_with([{"highlight": "#x"}]), FakePage({"#x": Rect(10, 10, 100, 50)}), 3.5)
     spots = [f["spot"] for f in frames]
     assert spots[0] is None
     assert spots[30] == {"selector": "#x", "o": 1.0}
@@ -141,3 +141,27 @@ def test_typing_has_a_human_rhythm_but_keeps_its_time() -> None:
     assert len(set(round(g, 3) for g in gaps)) > 3  # not machine-even
     assert times[-1][0] < len("hello, world") / 12.0  # done within the planned time
     assert keystrokes("hello, world", 12.0) == times  # the same every render
+
+
+def test_a_misspelt_highlight_is_an_error_not_a_missing_spotlight() -> None:
+    with pytest.raises(ActionError, match="no visible element matches '#typo'"):
+        run(film_with([{"highlight": "#typo"}]), FakePage({}), 2)
+
+
+def test_browser_errors_carry_the_scene_time_and_action() -> None:
+    class Grumpy(FakePage):
+        def press(self, key: str) -> None:
+            raise RuntimeError(f'Unknown key: "{key}"\nCall log: …')
+
+    with pytest.raises(ActionError, match=r"scene-01 at 0.3s: press 'Ctrl\+A': Unknown key: \"Ctrl\+A\"$"):
+        run(film_with([{"press": "Ctrl+A"}]), Grumpy({}), 2)
+
+
+def test_caption_pieces_of_one_line_cut_without_a_blink() -> None:
+    long_line = "This is the first sentence of a line. And this is its second sentence, said right after."
+    film = parse({"url": "p.html", "scene": [{"say": long_line}]}, Path("/f/d"))
+    director = Director(film, plan(film, {"scene-01": 6.0}), 1920, 1080)
+    first, second = director.plan.cues
+    handover = [director.caption(first.end + d) for d in (-0.02, 0.0, 0.02)]
+    assert all(c["o"] == 1.0 for c in handover)
+    assert [c["text"] for c in handover] == [first.text, second.text, second.text]

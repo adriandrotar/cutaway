@@ -12,4 +12,5 @@ spike/
 *.gif
 *.srt
 !docs/*.gif
+!docs/*.mp4
 .env

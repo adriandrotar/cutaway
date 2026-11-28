@@ -24,7 +24,7 @@ from importlib import resources
 from pathlib import Path
 
 from cutaway import media
-from cutaway.film import Film, FilmError, Voice
+from cutaway.film import Film, FilmError, Voice, local_path
 
 CACHE = Path(os.environ.get("CUTAWAY_CACHE") or Path.home() / ".cache" / "cutaway")
 RECORDING_EXTENSIONS = (".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aiff", ".aif")
@@ -108,12 +108,17 @@ def narrate(film: Film, voice: Voice, redo: set[str]) -> dict[str, Path]:
         with tempfile.TemporaryDirectory(prefix="cutaway-") as temp:
             raw = ENGINES[voice.engine](todo, voice, Path(temp), film.folder)
             for line in todo:
-                for old in folder.glob(f"{line.key}.*.wav"):
-                    old.unlink()
+                # Written beside the cache and moved in whole, so an interrupted run never leaves half a clip that
+                # a later run would take for a finished one.
+                partial = folder / f"{line.key}.partial.wav"
                 if voice.engine == "silent":
-                    shutil.copyfile(raw[line.key], clips[line.key])
+                    shutil.copyfile(raw[line.key], partial)
                 else:
-                    media.normalise(raw[line.key], clips[line.key])
+                    media.normalise(raw[line.key], partial)
+                for old in folder.glob(f"{line.key}.*.wav"):
+                    if old != partial:
+                        old.unlink()
+                os.replace(partial, clips[line.key])
                 print(f"  ✓ {line.key} ({media.seconds(clips[line.key]):.1f} s)")
     return clips
 
@@ -134,7 +139,7 @@ def silent(lines: list[Line], voice: Voice, temp: Path, folder: Path) -> dict[st
 
 
 def files(lines: list[Line], voice: Voice, temp: Path, folder: Path) -> dict[str, Path]:
-    recordings = folder / Path(str(voice.settings.get("folder", "voice"))).expanduser()
+    recordings = local_path(folder, str(voice.settings.get("folder", "voice")))
     out = {}
     for line in lines:
         found = [recordings / f"{line.key}{ext}" for ext in RECORDING_EXTENSIONS
@@ -268,7 +273,7 @@ def chatterbox(lines: list[Line], voice: Voice, temp: Path, folder: Path) -> dic
     if name in PRESETS:
         reference = preset_clip(name)
     else:
-        reference = folder / Path(name).expanduser()
+        reference = local_path(folder, name)
         if not reference.is_file():
             raise VoiceError(f"chatterbox: {name!r} is neither a ready-made voice ({', '.join(PRESETS)}) nor an "
                              "audio file to copy the voice of")
@@ -310,6 +315,15 @@ def api_key(variable: str, engine: str) -> str:
     return key
 
 
+def base_url(voice: Voice, default: str, variable: str) -> str:
+    """The API's address. Another one (a proxy, a compatible server) is allowed, but said out loud: the key from
+    the environment goes wherever film.toml points."""
+    url = str(voice.settings.get("base_url", default)).rstrip("/")
+    if url != default:
+        print(f"  note: sending {variable} to {url} (base_url in film.toml)", file=sys.stderr)
+    return url
+
+
 def post(url: str, headers: dict[str, str], body: dict[str, object], engine: str) -> bytes:
     request = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
                                      headers={"Content-Type": "application/json", **headers})
@@ -325,7 +339,7 @@ def post(url: str, headers: dict[str, str], body: dict[str, object], engine: str
 
 def openai(lines: list[Line], voice: Voice, temp: Path, folder: Path) -> dict[str, Path]:
     key = api_key("OPENAI_API_KEY", "openai")
-    base = str(voice.settings.get("base_url", "https://api.openai.com/v1")).rstrip("/")
+    base = base_url(voice, "https://api.openai.com/v1", "OPENAI_API_KEY")
     out = {}
     for line in lines:
         body: dict[str, object] = {"model": str(voice.settings.get("model", "gpt-4o-mini-tts")), "input": line.text,
@@ -342,7 +356,7 @@ def elevenlabs(lines: list[Line], voice: Voice, temp: Path, folder: Path) -> dic
     key = api_key("ELEVENLABS_API_KEY", "elevenlabs")
     if not voice.voice:
         raise VoiceError("elevenlabs: set voice to a voice id from your ElevenLabs voice library")
-    base = str(voice.settings.get("base_url", "https://api.elevenlabs.io/v1")).rstrip("/")
+    base = base_url(voice, "https://api.elevenlabs.io/v1", "ELEVENLABS_API_KEY")
     out = {}
     for line in lines:
         body: dict[str, object] = {"text": line.text,

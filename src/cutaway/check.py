@@ -111,10 +111,12 @@ def listen(clips: dict[str, Path], script: dict[str, str], model_name: str) -> l
         MODELS[model_name] = WhisperModel(model_name, device="auto", compute_type="int8")
     model = MODELS[model_name]
     assert isinstance(model, WhisperModel)
+    # The whole script's names, not just the line's: "your streak grows" is about the product called Streak.
+    hotwords = " ".join(dict.fromkeys(" ".join(names(text) for text in script.values()).split()))
     results = []
     for key, clip in clips.items():
         segments, _ = model.transcribe(samples(clip), language="en", beam_size=5, vad_filter=False,
-                                       hotwords=names(script[key]) or None, condition_on_previous_text=False)
+                                       hotwords=hotwords or None, condition_on_previous_text=False)
         heard = " ".join(segment.text.strip() for segment in segments)
         results.append(Result(key, heard, missing_words(script[key], heard)))
     return results
