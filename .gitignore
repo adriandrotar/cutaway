@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.egg-info/
+.cutaway/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+spike/
+*.mp4
+*.gif
+*.srt
+!docs/*.gif
+.env

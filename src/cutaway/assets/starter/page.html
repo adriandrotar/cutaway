@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Streak — a tiny habit tracker</title>
+<style>
+  :root { --bg: #f6f4ef; --card: #fff; --ink: #1d232b; --muted: #6b7280; --line: #e6e2d9; --accent: #2f7d6d;
+    --accent-soft: #d9ece7; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif }
+  * { box-sizing: border-box }
+  body { margin: 0; background: var(--bg); color: var(--ink) }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 28px 64px }
+  .logo { font-weight: 800; font-size: 22px; letter-spacing: -.02em }
+  .logo span { color: var(--accent) }
+  nav a { color: var(--muted); text-decoration: none; margin-left: 28px; font-size: 15px }
+  .hero { display: grid; grid-template-columns: 1.1fr 1fr; gap: 64px; align-items: center; padding: 56px 64px 96px }
+  h1 { font-size: 64px; line-height: 1.02; letter-spacing: -.035em; margin: 0 0 20px }
+  .hero p { color: var(--muted); font-size: 20px; line-height: 1.5; max-width: 30ch; margin: 0 }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 28px;
+    box-shadow: 0 30px 60px -30px rgba(29, 35, 43, .25) }
+  .panel h2 { margin: 0 0 18px; font-size: 15px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted) }
+  form { display: flex; gap: 10px; margin-bottom: 18px }
+  input { flex: 1; font: inherit; font-size: 17px; padding: 13px 16px; border: 1px solid var(--line); border-radius: 12px;
+    outline: none; background: #fbfaf7 }
+  input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft) }
+  button { font: inherit; font-size: 16px; font-weight: 600; padding: 0 22px; border: 0; border-radius: 12px;
+    background: var(--accent); color: #fff; cursor: pointer }
+  ul { list-style: none; margin: 0; padding: 0 }
+  li { display: flex; align-items: center; justify-content: space-between; padding: 14px 4px;
+    border-top: 1px solid var(--line); font-size: 17px; animation: arrive .5s ease-out both }
+  @keyframes arrive { from { opacity: 0; transform: translateY(-8px) } }
+  .dots { display: flex; gap: 6px }
+  .dots i { width: 14px; height: 14px; border-radius: 50%; background: var(--line) }
+  .dots i.on { background: var(--accent) }
+  li button { padding: 6px 12px; font-size: 13px; background: var(--accent-soft); color: var(--accent) }
+  li.done button { background: var(--accent); color: #fff }
+  .stats { padding: 80px 64px 120px; background: var(--card); border-top: 1px solid var(--line) }
+  .stats h2 { font-size: 40px; letter-spacing: -.03em; margin: 0 0 36px }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px }
+  .stat { border: 1px solid var(--line); border-radius: 18px; padding: 28px }
+  .stat b { display: block; font-size: 56px; letter-spacing: -.04em; color: var(--accent) }
+  .stat span { color: var(--muted) }
+  .bars { display: flex; align-items: flex-end; gap: 10px; height: 120px; margin-top: 18px }
+  .bars i { flex: 1; background: var(--accent-soft); border-radius: 6px 6px 0 0; transform-origin: bottom;
+    animation: grow 1.2s cubic-bezier(.2, .8, .2, 1) both }
+  .bars i:nth-child(odd) { background: var(--accent) }
+  @keyframes grow { from { transform: scaleY(0) } }
+</style>
+</head>
+<body>
+<header><div class="logo">Streak<span>.</span></div>
+  <nav><a href="#">Habits</a><a href="#stats">Progress</a><a href="#">Settings</a></nav></header>
+<section class="hero">
+  <div><h1>Small things, every day.</h1>
+    <p>Streak keeps the habits you care about in one quiet list, and shows you how far you've come.</p></div>
+  <div class="panel" id="today">
+    <h2>Today</h2>
+    <form id="add"><input id="habit" placeholder="Add a habit…" autocomplete="off"><button>Add</button></form>
+    <ul id="list"></ul>
+  </div>
+</section>
+<section class="stats" id="stats">
+  <h2>Your progress</h2>
+  <div class="grid">
+    <div class="stat"><b id="longest">21</b><span>days, your longest streak</span></div>
+    <div class="stat"><b>86%</b><span>of habits kept this month</span></div>
+    <div class="stat" id="week"><span>This week</span><div class="bars">
+      <i style="height:60%"></i><i style="height:85%"></i><i style="height:40%"></i><i style="height:95%"></i>
+      <i style="height:70%"></i><i style="height:100%"></i><i style="height:80%"></i></div></div>
+  </div>
+</section>
+<script>
+  const list = document.getElementById("list");
+  function add(name, days) {
+    const item = document.createElement("li");
+    const dots = Array.from({ length: 7 }, (_, i) => `<i class="${i < days ? "on" : ""}"></i>`).join("");
+    item.innerHTML = `<span>${name.replace(/[<>&]/g, "")}</span><span class="dots">${dots}</span><button>Done</button>`;
+    item.querySelector("button").addEventListener("click", () => {
+      item.classList.toggle("done");
+      const next = item.querySelector(".dots i:not(.on)");
+      if (next && item.classList.contains("done")) next.classList.add("on");
+    });
+    list.appendChild(item);
+  }
+  [["Read 20 pages", 5], ["Walk outside", 6]].forEach(([name, days]) => add(name, days));
+  document.getElementById("add").addEventListener("submit", event => {
+    event.preventDefault();
+    const field = document.getElementById("habit");
+    if (field.value.trim()) add(field.value.trim(), 0);
+    field.value = "";
+  });
+</script>
+</body>
+</html>
