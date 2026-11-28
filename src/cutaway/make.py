@@ -131,6 +131,7 @@ def record(film: Film, the_plan: Plan, audio: Path, video: Path, size: float) ->
                 t = i / film.fps
                 director.advance(t, page)
                 state = director.frame(t)
+                page.follow(state)
                 page_x, page_y = page.frame(state, step if i else 0.0)
                 camera = state["camera"]
                 assert isinstance(camera, list)
@@ -171,7 +172,9 @@ def preview(film: Film) -> None:
         began = time.monotonic()
         while (t := time.monotonic() - began) < the_plan.total:
             director.advance(t, page)
-            page.frame(director.frame(t), 0.0)
+            state = director.frame(t)
+            page.follow(state)
+            page.frame(state, 0.0)
             page.page.wait_for_timeout(max(0.0, 1000 / 30 - (time.monotonic() - began - t) * 1000))
         print("✓ Preview finished")
 

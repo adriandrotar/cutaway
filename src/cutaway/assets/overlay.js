@@ -3,7 +3,7 @@
 // each frame, so it never animates on its own and survives the page navigating. window.__CUTAWAY_STYLE is set
 // just before this runs.
 (() => {
-  if (window.__cutaway) return;
+  if (window.__cutaway || window !== window.top) return;
   const style = window.__CUTAWAY_STYLE;
   const W = style.width, H = style.height;
   const containers = [window];
@@ -24,8 +24,9 @@
       gap: ${H * 0.03}px; background: radial-gradient(${W * 0.5}px ${H * 0.5}px at 50% 38%,
       color-mix(in srgb, ${style.accent} 14%, transparent), transparent 70%), ${style.background}; opacity: 0;
       font-family: ${style.font} }
+    .card img { display: block; margin: 0 auto ${H * 0.01}px; height: ${H * 0.09}px; max-width: ${W * 0.4}px;
+      object-fit: contain }
     .card h1 { margin: 0; color: ${style.text}; font: 700 ${H * 0.1}px/1 ${style.font}; letter-spacing: -.03em }
-    .card h1::after { content: "."; color: ${style.accent} }
     .card h1:empty { display: none }
     .card p { margin: 0; color: color-mix(in srgb, ${style.text} 62%, transparent);
       font: 500 ${H * 0.022}px/1.4 ${style.font}; letter-spacing: .16em; text-transform: uppercase }
@@ -42,7 +43,7 @@
     host = document.createElement("cutaway-overlay");
     const root = host.attachShadow({ mode: "closed" });
     root.innerHTML = `<style>${CSS}</style><div class="page"><div class="spot"></div><div class="ripple"></div>
-      <div class="cursor">${CURSOR}</div></div><div class="screen"><div class="card"><h1></h1><p></p></div>
+      <div class="cursor">${CURSOR}</div></div><div class="screen"><div class="card">${style.logo ? `<img alt="" src="${style.logo}">` : ""}<h1></h1><p></p></div>
       <div class="caption"></div></div>`;
     const q = s => root.querySelector(s);
     parts = { spot: q(".spot"), ripple: q(".ripple"), cursor: q(".cursor"), screen: q(".screen"), card: q(".card"),

@@ -112,7 +112,11 @@ class Encoder:
         self.process = subprocess.Popen(
             [ffmpeg(), "-nostdin", "-v", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", str(fps),
              "-i", "-", "-i", str(audio), "-map", "0:v", "-map", "1:a",
-             "-vf", f"scale=trunc(iw/2)*2:trunc(ih/2)*2:flags=lanczos,format=yuv420p{fade}",
+             # Screenshots are full-range sRGB; video players expect BT.709 in TV range, said so in the file.
+             "-vf", ("scale=trunc(iw/2)*2:trunc(ih/2)*2:flags=lanczos+accurate_rnd:in_range=pc:out_range=tv:"
+                     f"out_color_matrix=bt709,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:"
+                     f"color_trc=bt709{fade}"),
+             "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
              "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-tune", "animation", "-c:a", "aac", "-b:a",
              "192k", "-t", f"{length:.3f}", "-movflags", "+faststart", str(out)],
             stdin=subprocess.PIPE, stderr=subprocess.PIPE)

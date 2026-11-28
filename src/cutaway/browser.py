@@ -24,7 +24,7 @@ from pathlib import Path
 from playwright.sync_api import Browser, Error, Page, Playwright, sync_playwright
 
 from cutaway.director import Rect, ScrollPlan
-from cutaway.film import App, Film, FilmError
+from cutaway.film import LOGO_TYPES, App, Film, FilmError
 
 ELEMENT_WAIT = 4.0  # real seconds an element may take to appear (data still loading) before it counts as missing
 
@@ -83,6 +83,7 @@ class FilmPage:
         self.page = page
         self.recording = recording
         self.navigated = False
+        self.mouse = (-1.0, -1.0)
         page.on("framenavigated", self.on_navigate)
         self.cdp = page.context.new_cdp_session(page) if recording else None
         if self.cdp:
@@ -122,6 +123,15 @@ class FilmPage:
             self.settle(0.5)  # the page navigated mid-frame: draw this frame on the new page
             x, y = self.page.evaluate("([s, ms]) => window.__cutaway.frame(s, ms)", [state, ms])
         return float(x), float(y)
+
+    def follow(self, state: dict[str, object]) -> None:
+        """Moves the real mouse with the drawn cursor, so hover effects light up as it passes over things."""
+        cursor = state["cursor"]
+        assert isinstance(cursor, dict)
+        at = (float(cursor["x"]), float(cursor["y"]))
+        if cursor["o"] and at != self.mouse:
+            self.page.mouse.move(*at)
+            self.mouse = at
 
     def capture(self, clip: tuple[float, float, float, float], zoom: float, quality: int) -> bytes:
         """The clip (page coordinates, CSS pixels) as a JPEG of clip size × zoom × the screen's scale, drawn afresh
@@ -177,7 +187,8 @@ def open_page(film: Film, url: str, recording: bool) -> Iterator[tuple[FilmPage,
         try:
             context = browser.new_context(**screen.context)  # type: ignore[arg-type]
             style = {"width": screen.width, "height": screen.height, "background": film.style.background,
-                     "text": film.style.text, "accent": film.style.accent, "font": film.style.font}
+                     "text": film.style.text, "accent": film.style.accent, "font": film.style.font,
+                     "logo": logo_uri(film.style.logo)}
             if recording:
                 context.add_init_script(asset("clock.js"))
             context.add_init_script(f"window.__CUTAWAY_STYLE = {json.dumps(style)};\n" + asset("overlay.js"))
@@ -191,6 +202,12 @@ def open_page(film: Film, url: str, recording: bool) -> Iterator[tuple[FilmPage,
             yield film_page, screen
         finally:
             browser.close()
+
+
+def logo_uri(logo: Path | None) -> str:
+    if logo is None:
+        return ""
+    return f"data:{LOGO_TYPES[logo.suffix.lower()]};base64,{base64.b64encode(logo.read_bytes()).decode()}"
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):

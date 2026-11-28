@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from cutaway.director import ActionError, Director, Rect, ScrollPlan, frame_rect
+from cutaway.director import ActionError, Director, Rect, ScrollPlan, centre_rect, frame_rect, keystrokes
 from cutaway.film import Film, parse
 from cutaway.timeline import plan
 
@@ -96,12 +96,20 @@ def test_zoom_frames_the_element_and_zooms_back_out() -> None:
     assert widths[-1] == 1920
 
 
-def test_frame_rect_keeps_the_screen_shape_and_stays_on_the_page() -> None:
-    corner = frame_rect(Rect(0, 0, 100, 100), 3.0, 1920, 1080)
+def test_fitting_keeps_the_screen_shape_and_stays_on_the_page() -> None:
+    corner = frame_rect(Rect(0, 0, 100, 100), 1920, 1080)
     assert (corner.x, corner.y) == (0, 0)
     assert corner.w / corner.h == pytest.approx(1920 / 1080)
-    big = frame_rect(Rect(0, 0, 1800, 1000), 3.0, 1920, 1080)
+    assert corner.w == pytest.approx(1920 / 2.5)  # small things: no closer than the limit
+    big = frame_rect(Rect(0, 0, 1800, 1000), 1920, 1080)
     assert big.w == 1920  # never zooms out past the page
+
+
+def test_a_given_scale_is_exact_even_for_a_big_element() -> None:
+    camera = centre_rect(Rect(500, 0, 1000, 400), 1.5, 1920, 1080)
+    assert camera.w == pytest.approx(1280)
+    assert camera.x + camera.w / 2 == pytest.approx(1000)  # centred on the element
+    assert camera.y == pytest.approx(0)  # but not above the page's top
 
 
 def test_spotlight_fades_in_and_lasts_the_scene() -> None:
@@ -124,3 +132,12 @@ def test_title_card_then_captions_then_end_card() -> None:
 def test_no_captions_when_switched_off() -> None:
     frames = run(film_with([], captions=False), FakePage({}), 2)
     assert all(f["caption"] == {"o": 0.0} for f in frames)
+
+
+def test_typing_has_a_human_rhythm_but_keeps_its_time() -> None:
+    times = keystrokes("hello, world", 12.0)
+    gaps = [b[0] - a[0] for a, b in zip(times, times[1:], strict=False)]
+    assert "".join(char for _, char in times) == "hello, world"
+    assert len(set(round(g, 3) for g in gaps)) > 3  # not machine-even
+    assert times[-1][0] < len("hello, world") / 12.0  # done within the planned time
+    assert keystrokes("hello, world", 12.0) == times  # the same every render

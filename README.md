@@ -1,1 +1,209 @@
 # Cutaway
+
+**Narrated videos of web pages, written as a script.** Describe what to say and what to do on the page in one small
+file. Cutaway records it frame by frame, has it narrated in a natural voice, listens back to check every word was
+said, and hands you a finished MP4 with captions. When your page changes, run it again.
+
+[![Cutaway's starter film](docs/demo.gif)](docs/demo.mp4)
+
+*This video is exactly what `cutaway new demo` and `cutaway make demo` produce. [Watch it with sound](docs/demo.mp4).*
+
+```toml
+title = "Streak"
+url = "page.html"                 # or http://localhost:3000, or any website
+
+[[scene]]
+say = "Adding a habit takes a second. Type it, press Enter, and it's on the list."
+do = [{ type = "Stretch for five minutes", into = "#habit" }, { press = "Enter" }]
+
+[[scene]]
+say = "When you've done it, tick it off, and your streak grows by a day."
+do = [{ zoom = "#list" }, { click = "#list li:first-child button" }, { zoom = "out" }]
+```
+
+## Why
+
+Demo videos go stale. A button moves, a screen is redesigned, a feature is renamed, and re-recording means a clean
+desktop, a steady hand, a quiet room and an afternoon in an editor. So most projects keep a video that no longer
+matches the product, or have none.
+
+With Cutaway the video is a text file in your repository, next to the code it shows:
+
+- **Re-rendered, not re-recorded.** Change a line or a selector and run `cutaway make`. Only changed lines are
+  narrated again.
+- **Frame-perfect.** The page's clock stands still and moves one frame at a time, so nothing stutters or drops,
+  however slow the machine. It runs headless: on a laptop, a server or in CI, without touching your screen.
+- **Narration that sets the pace.** Each scene lasts as long as its line, and its actions happen while it's
+  spoken. There is no timeline to drag.
+- **Checked by ear.** Voice models sometimes swallow a word ("streak" came out as "street" while this README's
+  video was made). Cutaway transcribes every line back, retakes the lines that lost a word, and records only
+  once the narration matches the script.
+- **Local and free by default.** Natural voices run on your own machine; cloud voices are there if you use them.
+
+## Install
+
+Python 3.11 or newer.
+
+```sh
+pip install "cutaway[kokoro,check]"      # a fast local voice and the listening check
+python -m playwright install chromium    # the browser it films with (otherwise it uses Chrome or Edge)
+```
+
+| Extra | Adds |
+|---|---|
+| `cutaway[chatterbox]` | The most natural local voice ([Chatterbox](https://github.com/resemble-ai/chatterbox), MIT). Large (PyTorch); quickest with a GPU or Apple Silicon |
+| `cutaway[kokoro]` | A clear, very fast local voice ([Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), Apache 2.0) for any CPU |
+| `cutaway[check]` | The listening check ([faster-whisper](https://github.com/SYSTRAN/faster-whisper), MIT) |
+
+Chatterbox and Kokoro need different NumPy versions on Python 3.11 and 3.12; for both in one environment, use
+Python 3.13. ffmpeg comes bundled; set `CUTAWAY_FFMPEG` to use your own.
+
+## Use
+
+```sh
+cutaway new demo                   # a working film to start from: demo/film.toml and the page it films
+cutaway preview demo               # play it live in a browser window, with sound, to get the timing right
+cutaway make demo                  # the video: demo/demo.mp4 and demo/demo.srt
+cutaway make demo --draft          # half size, 15 fps: quick to check
+cutaway make demo --gif --poster   # also a looping GIF for a README, and a still
+cutaway narrate demo --redo intro  # a fresh take of one line
+cutaway voices                     # which voice engines are installed
+```
+
+## film.toml
+
+```toml
+name = "demo"                  # the output's file name (default: the folder's name)
+title = "Streak"               # title card; leave it out for none
+subtitle = "A tiny habit tracker"
+url = "page.html"              # a page in this folder, or an address
+size = "1920x1080"             # the page's size in CSS pixels; vertical works too: "1080x1920"
+device = "iPhone 15"           # instead of size: a Playwright device (its screen, pixel density and touch)
+quality = "1080p"              # or "4k": the page drawn at twice the density
+fps = 30                       # 24, 25, 30, 50 or 60
+music = "ambient"              # a quiet synthesised pad, "none", or your own audio file (looped, ducked)
+captions = true                # burned-in captions; an .srt is always written as well
+gap = 0.6                      # seconds of quiet after each line
+settle = 1.0                   # seconds the page runs before filming starts
+
+[voice]
+engine = "auto"                # chatterbox, kokoro, openai, elevenlabs, command, files or silent; auto = best installed
+voice = "british-man"          # british-man, british-woman, american-man, american-woman, or see Voices
+speed = 1.0
+
+[style]                        # the cards and captions
+background = "#14201d"
+text = "#f4f1ea"
+accent = "#5fc4ad"
+font = "system-ui"             # any font the page can use
+logo = "logo.svg"              # optional, above the title
+
+[app]                          # optional: start your app first, and stop it afterwards
+command = "npm run dev"        # runs in this folder; Cutaway waits until url answers
+timeout = 60
+
+[[scene]]
+id = "intro"                   # optional; used by --redo and in error messages
+say = "What the narrator says while this scene plays."
+caption = "Shorter text for the caption"   # optional; false for none
+do = [{ highlight = "#hero" }, { click = "#start" }]
+
+[end]                          # optional end card
+text = "example.com"
+say = "A closing line."
+```
+
+### Actions
+
+A scene's actions run one after another from the start of the scene, while its line is spoken. The scene lasts as
+long as its line or its actions, whichever is longer.
+
+| Action | Does | Options |
+|---|---|---|
+| `{ click = "#start" }` | Moves the cursor there and clicks (a real click) | |
+| `{ hover = ".card" }` | Moves the cursor there | |
+| `{ type = "hello", into = "#search" }` | Clicks the field and types at a human rhythm (without `into`: types into whatever has focus) | `speed`, characters a second |
+| `{ press = "Enter" }` | Presses a key: `"Control+A"`, `"ArrowDown"`, … | |
+| `{ scroll = "#pricing" }` | Scrolls it into view, in the page or whichever box it scrolls in; also `"top"`, `"bottom"` or a pixel offset | `align = "top"` (default: centred) |
+| `{ zoom = "#chart" }` | Moves the camera in to frame it; `{ zoom = "out" }` goes back | `scale`, for an exact zoom |
+| `{ highlight = "#plan" }` | Dims everything else until the scene ends | `{ highlight = "off" }` |
+| `{ wait = 1.5 }` | Waits | |
+| `{ goto = "/settings" }` | Opens another page (relative to the current one, or a full address) | |
+| `{ js = "app.reset()" }` | Runs a script in the page | |
+
+Every action also takes `for`, the seconds it should last at least, and `at`, to start it that many seconds into
+the scene and land it on a word. An element that's missing or off screen stops the render with the scene, the
+time and the action, rather than filming the wrong thing.
+
+### Voices
+
+| Engine | `voice` | Notes |
+|---|---|---|
+| `chatterbox` | A ready-made voice, or a path to a 5–15 s clip of a voice to copy | Natural. Settings: `exaggeration` (0.35, calm), `cfg_weight` (0.5), `device`. Its audio carries Resemble AI's inaudible watermark |
+| `kokoro` | A ready-made voice, or a [Kokoro voice](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md) such as `af_heart` or `bm_lewis` | Fast on any CPU. The model (~350 MB) downloads on first use and is checksum-verified |
+| `openai` | `alloy`, `onyx`, `nova`, … | Needs `OPENAI_API_KEY`. Settings: `model`, `instructions` ("Calm and warm") |
+| `elevenlabs` | A voice id from your library | Needs `ELEVENLABS_API_KEY`. Setting: `model` |
+| `command` | Passed on as `{voice}` | `command = ["my-tts", "--out", "{out}", "{text}"]` and `extension = "wav"`. On a Mac: `["say", "-o", "{out}", "{text}"]` with `extension = "aiff"` |
+| `files` | | Your own recordings, `voice/<scene id>.wav` (or mp3, m4a, …); `folder` to look elsewhere |
+| `silent` | | No narration, timed at a calm reading pace: for drafting |
+
+API keys are read from the environment only, never from film.toml, so they can't end up in a repository. The
+ready-made voices are Kokoro voices reading a fixed passage, which Chatterbox copies the style of
+(`tools/make_voices.py` remakes them), so no real person's voice is involved.
+
+The check uses Whisper `small.en`; set `check_model` in `[voice]` for another
+[model](https://huggingface.co/Systran). With voices whose takes vary (Chatterbox and the cloud voices), a line
+missing words is retaken up to twice; with the others, it's reported so you can reword it.
+
+## Recipes
+
+**Rebuild the video in CI on every release**, so it always shows the current product:
+
+```yaml
+- run: pip install "cutaway[kokoro]" && python -m playwright install --with-deps chromium
+- run: cutaway make docs/film --out dist
+- uses: actions/upload-artifact@v4
+  with: { name: demo-video, path: dist/ }
+```
+
+**A phone video.** `device = "iPhone 15"` (or `"Pixel 7"`) films the mobile layout at the phone's pixel density,
+with touch.
+
+**Your own voice.** Record each line as `voice/<scene id>.m4a` and set `engine = "files"`. Keep the check on: it
+catches a fluffed word in your reading too.
+
+## How it works
+
+- **A clock that waits.** Before the page's own scripts run, Cutaway replaces its timers,
+  `requestAnimationFrame`, `Date` and `performance.now()` with a clock that moves only when told, and steps CSS
+  animations, transitions and videos through the Web Animations API. For each frame it moves the clock on exactly
+  one frame, lets the page draw, and takes a screenshot. Slow pages don't stutter and fast machines don't race.
+  `Math.random` is seeded, so a film renders the same way twice.
+- **An overlay nothing can collide with.** The cursor, clicks, spotlight, captions and cards are drawn in a closed
+  shadow root over the page, from a state worked out for each frame; the page's CSS can't reach them.
+- **A camera.** Zooming draws the page again at the higher magnification instead of enlarging pixels, so text
+  stays sharp.
+- **A director.** Each scene's timing comes from its narration. Actions are real browser input at the planned
+  moments; the cursor travels on a curve and the real mouse follows it, so hover effects show.
+- **A listener.** Each line is transcribed with Whisper and compared word by word, allowing for numbers written
+  either way and small spelling differences in names.
+
+## Limits
+
+- Frames inside the page (embeds from other sites) and Web Workers keep real time.
+- The page's own sound isn't recorded; the narration and music are.
+- Pages behind a login need a way in: a local dev server, a test account your `[app]` sets up, or `type` actions.
+- Sites that block automated browsers may refuse to load.
+
+## Development
+
+```sh
+python -m venv .venv && .venv/bin/pip install -e ".[dev]" && .venv/bin/python -m playwright install chromium
+.venv/bin/ruff check . && .venv/bin/mypy && .venv/bin/pytest -q
+```
+
+## Licence
+
+MIT. Cutaway uses [Playwright](https://playwright.dev) (Apache 2.0) and the ffmpeg build from
+[imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg). The voice and check engines are installed separately,
+under their own licences (linked above).

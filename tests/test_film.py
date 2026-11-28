@@ -102,3 +102,10 @@ def test_caption_can_be_replaced_or_hidden() -> None:
     scenes = parse(film(scene=[{"say": "Spoken.", "caption": "Shown."}, {"say": "Quiet.", "caption": False}]),
                    FOLDER).scenes
     assert [s.caption for s in scenes] == ["Shown.", None]
+
+
+def test_logo_must_exist_and_be_an_image(tmp_path: Path) -> None:
+    (tmp_path / "logo.svg").write_text("<svg/>", encoding="utf-8")
+    assert parse(film(style={"logo": "logo.svg"}), tmp_path).style.logo == tmp_path / "logo.svg"
+    with pytest.raises(FilmError, match="logo"):
+        parse(film(style={"logo": "logo.gif"}), tmp_path)

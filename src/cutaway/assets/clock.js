@@ -1,9 +1,9 @@
 // Cutaway's clock: the page's time stands still and moves forward only when the recorder asks, one frame at a
 // time, so every frame is drawn exactly when it should be, however long it takes to capture. Covers timers,
 // requestAnimationFrame, Date, performance.now(), CSS animations and transitions (through the Web Animations API)
-// and <video>. Runs before any of the page's own scripts.
+// and <video>, and seeds Math.random. Runs before any of the page's own scripts.
 (() => {
-  if (window.__cutawayClock) return;
+  if (window.__cutawayClock || window !== window.top) return; // frames inside the page keep real time
   const RealDate = Date, origin = RealDate.now(), realSetTimeout = window.setTimeout.bind(window);
   const MAX_TIMERS_PER_TICK = 10000; // a page that reschedules a 0 ms timer forever must not hang the recording
   let now = 0, nextId = 1;
@@ -11,6 +11,14 @@
   let frames = new Map();
   const animationStarts = new WeakMap(), videoClocks = new WeakMap();
 
+  // A seeded Math.random: the same film renders the same way every time (crypto.getRandomValues is untouched).
+  let seed = 0x2f6b1d3a;
+  Math.random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let r = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
   performance.now = () => now;
   class CutawayDate extends RealDate {
     constructor(...args) { if (args.length) super(...args); else super(origin + now); }

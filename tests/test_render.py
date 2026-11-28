@@ -51,6 +51,9 @@ def test_the_clock_only_moves_when_told() -> None:
         x = page.evaluate("new DOMMatrix(getComputedStyle(document.getElementById('box')).transform).m41")
         assert x == pytest.approx(50, abs=1)  # 500 ms into a 1 s transition from 0 to 100 px
         assert page.evaluate("Date.now() - performance.now()") == page.evaluate("Date.now() - performance.now()")
+        first = page.evaluate("[Math.random(), Math.random()]")
+        page.reload()
+        assert page.evaluate("[Math.random(), Math.random()]") == first  # seeded: the same film renders the same
         browser.close()
 
 

@@ -139,8 +139,9 @@ class Director:
                 resolved.camera_to = Rect(0, 0, self.width, self.height)
             else:
                 rect = self.on_screen(page, str(action.target), where)
-                resolved.camera_to = frame_rect(rect, float(action.options.get("scale", 2.0)), self.width,
-                                                self.height)
+                scale = action.options.get("scale")
+                resolved.camera_to = (frame_rect(rect, self.width, self.height) if scale is None
+                                      else centre_rect(rect, float(scale), self.width, self.height))
             self.state.camera = resolved.camera_to
         elif verb == "scroll":
             plan = page.scroll_plan(action.target, str(action.options.get("align", "center")))
@@ -235,11 +236,26 @@ def events_for(actions: list[tuple[Timed, str, float]]) -> list[Event]:
                 events.append(Event(start + PRESS_AT, 1, "click", index))
                 first = start + 0.9
             speed = float(timed.action.options.get("speed", 14.0))
-            for i, char in enumerate(str(timed.action.target)):
-                events.append(Event(first + i / speed, 2 + i, "type", index, char))
+            for i, (offset, char) in enumerate(keystrokes(str(timed.action.target), speed)):
+                events.append(Event(first + offset, 2 + i, "type", index, char))
         elif verb in ("press", "goto", "js"):
             events.append(Event(start + (0.1 if verb == "press" else 0.0), 1, verb, index))
     return events
+
+
+def keystrokes(text: str, speed: float) -> list[tuple[float, str]]:
+    """When each character is typed: a person's uneven rhythm (a little slower after spaces and punctuation), the
+    same every render, finishing in the time the plan gives the text."""
+    weights = []
+    for i, char in enumerate(text):
+        jitter = 0.7 + 0.6 * ((i * 7919 + ord(char) * 104729) % 1000) / 1000  # 0.7-1.3, deterministic
+        weights.append(jitter * (1.6 if i and text[i - 1] in " ,.;:!?" else 1.0))
+    unit = len(text) / speed / sum(weights) if weights else 0.0
+    times, t = [], 0.0
+    for weight, char in zip(weights, text, strict=True):
+        times.append((round(t, 4), char))
+        t += weight * unit
+    return times
 
 
 def pointer_spans(actions: list[tuple[Timed, str, float]]) -> list[tuple[float, float]]:
@@ -269,10 +285,19 @@ def spot_spans(actions: list[tuple[Timed, str, float]]) -> list[tuple[str, float
     return spots
 
 
-def frame_rect(target: Rect, max_scale: float, width: int, height: int) -> Rect:
-    """The camera window that shows `target` with room around it: at most `max_scale` times closer, the screen's
-    shape, and never past the page's edges."""
-    scale = max(1.0, min(max_scale, width / (target.w * 1.35), height / (target.h * 1.35)))
+AUTO_ZOOM_LIMIT = 2.5
+
+
+def frame_rect(target: Rect, width: int, height: int) -> Rect:
+    """The camera window that shows all of `target` with room around it (at most 2.5 times closer)."""
+    scale = min(AUTO_ZOOM_LIMIT, width / (target.w * 1.35), height / (target.h * 1.35))
+    return centre_rect(target, scale, width, height)
+
+
+def centre_rect(target: Rect, scale: float, width: int, height: int) -> Rect:
+    """The camera window `scale` times closer, centred on `target` as far as the page's edges allow, in the
+    screen's shape."""
+    scale = max(1.0, scale)
     w, h = width / scale, height / scale
     cx, cy = target.centre
     x = min(max(0.0, cx - w / 2), width - w)

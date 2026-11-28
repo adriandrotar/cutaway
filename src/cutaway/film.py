@@ -67,6 +67,7 @@ class Style:
     text: str
     accent: str
     font: str
+    logo: Path | None  # shown above the title on the title and end cards
 
 
 @dataclass(frozen=True)
@@ -174,7 +175,7 @@ def parse(raw: dict[str, object], folder: Path) -> Film:
         fps=fps, music=music, captions=top.flag("captions", default=True), gap=top.number("gap", default=0.6),
         title_hold=top.number("title_hold", default=2.5 if "title" in raw else 0.0),
         settle=top.number("settle", default=1.0), voice=parse_voice(raw.get("voice", {})),
-        style=parse_style(raw.get("style", {})), app=app, scenes=scenes,
+        style=parse_style(raw.get("style", {}), folder), app=app, scenes=scenes,
         end_text=end.text("text", default=""), end_say=end.text("say", default=""))
 
 
@@ -273,15 +274,25 @@ def parse_voice(raw: object) -> Voice:
     return Voice(engine, table.text("voice", default=""), speed, settings)
 
 
-def parse_style(raw: object) -> Style:
+LOGO_TYPES = {".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+              ".webp": "image/webp"}
+
+
+def parse_style(raw: object, folder: Path) -> Style:
     table = Table(raw, "[style]")
-    table.allow({"background", "text", "accent", "font"})
+    table.allow({"background", "text", "accent", "font", "logo"})
     colours = {key: table.text(key, default=default) for key, default in
                (("background", "#0d1117"), ("text", "#eef1f6"), ("accent", "#5fd3a6"))}
     for key, value in colours.items():
         if not COLOUR.match(value):
             raise FilmError(f'[style]: {key} must be a colour like "#0d1117", got {value!r}')
-    return Style(colours["background"], colours["text"], colours["accent"], table.text("font", default="system-ui"))
+    logo = None
+    if "logo" in table.raw:
+        logo = (folder / table.text("logo", required=True)).expanduser()
+        if logo.suffix.lower() not in LOGO_TYPES or not logo.is_file():
+            raise FilmError(f"[style]: logo {logo} must be an existing {', '.join(LOGO_TYPES)} file")
+    return Style(colours["background"], colours["text"], colours["accent"], table.text("font", default="system-ui"),
+                 logo)
 
 
 class Table:
