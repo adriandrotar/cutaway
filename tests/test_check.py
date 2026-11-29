@@ -1,6 +1,6 @@
 import pytest
 
-from cutaway.check import missing_words, names, number_word, words
+from cutaway.check import hotwords, missing_words, names, number_word, words
 
 
 def test_numbers_match_however_they_are_written() -> None:
@@ -38,3 +38,10 @@ def test_punctuation_and_case_are_ignored() -> None:
 ])
 def test_names_are_found_for_the_transcriber(text: str, found: str) -> None:
     assert found in names(text)
+
+
+def test_the_title_is_expected_even_where_it_starts_a_line() -> None:
+    # "Larder helps you…": a name at the start of a line looks like any other first word, so the title says it's one
+    expected = hotwords({"intro": "Larder helps you plan.", "end": "Ask Ollie at Bloom HQ."}, "Larder")
+    assert expected.split() == ["Larder", "Ollie", "Bloom", "HQ"]
+    assert hotwords({"a": "Plain words only."}, "") == ""
