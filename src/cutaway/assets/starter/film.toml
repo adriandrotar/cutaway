@@ -1,0 +1,39 @@
+# A Cutaway film: a page, and what the narrator says while things happen on it.
+# Make the video:  cutaway make .        Watch it live:  cutaway preview .
+name = "starter"
+title = "Streak"
+subtitle = "A tiny habit tracker"
+url = "page.html"            # a page in this folder, or any address: "http://localhost:3000"
+
+[voice]
+engine = "auto"              # the best voice installed here; see: cutaway voices
+voice = "british-man"
+
+[style]                      # the title card, end card and captions
+background = "#14201d"
+text = "#f4f1ea"
+accent = "#5fc4ad"
+
+[[scene]]
+id = "intro"
+say = "This is Streak: one quiet list for the habits you care about."
+do = [{ highlight = "#today" }]
+
+[[scene]]
+id = "add"
+say = "Adding a habit takes a second. Type it, press Enter, and it's on the list."
+do = [{ type = "Stretch for five minutes", into = "#habit" }, { press = "Enter" }]
+
+[[scene]]
+id = "done"
+say = "When you've done it, tick it off, and your streak grows by a day."
+do = [{ zoom = "#today" }, { click = "#list li:first-child button" }, { wait = 1 }, { zoom = "out" }]
+
+[[scene]]
+id = "progress"
+say = "Further down, your progress: your longest streak, and how the week went."
+do = [{ scroll = "#stats", align = "top" }, { highlight = "#week" }]
+
+[end]
+text = "Made with Cutaway"
+say = "Small things, every day."

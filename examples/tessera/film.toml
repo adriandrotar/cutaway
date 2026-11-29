@@ -1,0 +1,44 @@
+# A trailer for Tessera (github.com/adriandrotar/tessera-world), filmed from its live map: a canvas app that
+# polls its server every second. Cutaway starts the world, films it and stops it again.
+#
+#   pip install "git+https://github.com/adriandrotar/tessera-world" "cutaway[chatterbox,check]"
+#   tessera new demo && tessera run demo --fast --days 12     # grow a world first (a few minutes)
+#   cutaway make examples/tessera
+title = "Tessera"
+subtitle = "A living pixel world"
+url = "http://127.0.0.1:8197/"
+
+[app]
+command = "tessera run demo --speed 3 --port 8197"
+
+[voice]
+engine = "chatterbox"
+voice = "british-man"
+
+[style]
+background = "#10170f"
+text = "#eef1e6"
+accent = "#9bd26b"
+
+[[scene]]
+id = "intro"
+say = "This is Tessera: three hundred creatures with random brains, left alone for weeks."
+do = [{ wait = 1 }, { zoom = "#map", scale = 1.5 }]
+
+[[scene]]
+id = "nobody"
+say = "Nobody steers it. They learn, copy each other, fight, breed and die, and you only watch."
+
+[[scene]]
+id = "families"
+say = "Switch to families, and every colour is a bloodline, back to one of the first three hundred."
+do = [{ zoom = "out" }, { click = "#lens button[data-lens=families]" }, { highlight = "#families" }]
+
+[[scene]]
+id = "names"
+say = "Every creature has a name, a family and a story, told like a nature documentary."
+do = [{ click = "#b-names" }, { zoom = "#map", scale = 1.8 }]
+
+[end]
+text = "github.com/adriandrotar/tessera-world"
+say = "Tessera. Free, and open source."

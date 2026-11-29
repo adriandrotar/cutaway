@@ -1,0 +1,12 @@
+# Everything Cutaway can use, in one go. From a clone of this repository, in a virtual environment:
+#   pip install -r requirements.txt
+#   python -m playwright install chromium
+# To update later: git pull, then the same pip line.
+
+# Cutaway, with Kokoro (a fast local voice), the listening check and `cutaway draft` with Claude
+-e .[kokoro,check,draft]
+
+# Chatterbox, the most natural local voice (large: it brings PyTorch). On Python 3.11 and 3.12 its NumPy clashes
+# with Kokoro's, so it comes with Python 3.13 or newer only.
+chatterbox-tts>=0.1.4; python_version >= "3.13"
+setuptools<81; python_version >= "3.13"
