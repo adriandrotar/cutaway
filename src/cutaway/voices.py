@@ -81,7 +81,7 @@ def resolve(voice: Voice) -> Voice:
         if installed(module):
             return Voice(engine, voice.voice, voice.speed, voice.settings)
     print("! No voice engine is installed, so the narration is silent (the timing still follows the script).\n"
-          "  For a natural voice: pip install 'cutaway[chatterbox]'   or a fast one: pip install 'cutaway[kokoro]'",
+          "  For a natural voice: pip install chatterbox-tts 'setuptools<81'   or a fast one: pip install kokoro-onnx",
           file=sys.stderr)
     return Voice("silent", voice.voice, voice.speed, voice.settings)
 
@@ -207,7 +207,7 @@ def kokoro_voice(voice: Voice) -> tuple[str, float]:
 
 def kokoro(lines: list[Line], voice: Voice, temp: Path, folder: Path) -> dict[str, Path]:
     if not installed("kokoro_onnx"):
-        raise VoiceError("kokoro isn't installed: pip install 'cutaway[kokoro]'")
+        raise VoiceError("kokoro isn't installed: pip install kokoro-onnx")
     import numpy as np
     from kokoro_onnx import Kokoro
 
@@ -264,7 +264,7 @@ MODELS: dict[str, object] = {}  # loaded once per run: a retake shouldn't load a
 
 def chatterbox(lines: list[Line], voice: Voice, temp: Path, folder: Path) -> dict[str, Path]:
     if not installed("chatterbox"):
-        raise VoiceError("chatterbox isn't installed: pip install 'cutaway[chatterbox]'")
+        raise VoiceError("chatterbox isn't installed: pip install chatterbox-tts 'setuptools<81'")
     with quiet():
         import torch
         from chatterbox.tts import ChatterboxTTS
@@ -377,9 +377,9 @@ NONDETERMINISTIC = {"chatterbox", "openai", "elevenlabs"}  # a second take of a 
 
 def check_engine(voice: Voice) -> None:
     """Fails early, before anything is rendered, when the engine can't work here."""
-    needs = {"chatterbox": ("chatterbox", "cutaway[chatterbox]"), "kokoro": ("kokoro_onnx", "cutaway[kokoro]")}
+    needs = {"chatterbox": ("chatterbox", "chatterbox-tts 'setuptools<81'"), "kokoro": ("kokoro_onnx", "kokoro-onnx")}
     if voice.engine in needs and not installed(needs[voice.engine][0]):
-        raise FilmError(f"[voice] engine {voice.engine} isn't installed: pip install '{needs[voice.engine][1]}'")
+        raise FilmError(f"[voice] engine {voice.engine} isn't installed: pip install {needs[voice.engine][1]}")
     if voice.engine == "openai":
         api_key("OPENAI_API_KEY", "openai")
     if voice.engine == "elevenlabs":

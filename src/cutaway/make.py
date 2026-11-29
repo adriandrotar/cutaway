@@ -99,7 +99,7 @@ def make(film: Film, options: Options) -> Path:
         if check.available():
             clips = listen(film, voice, clips, str(film.voice.settings.get("check_model", check.DEFAULT_MODEL)))
         else:
-            print("Tip: pip install 'cutaway[check]' and every line is listened back for dropped words.")
+            print("Tip: pip install faster-whisper and every line is listened back for dropped words.")
     if options.draft:
         film = replace(film, fps=15)
     the_plan = timing(film, clips)

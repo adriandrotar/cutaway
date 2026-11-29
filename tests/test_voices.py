@@ -97,12 +97,12 @@ def test_auto_falls_back_to_silent_with_advice(monkeypatch: pytest.MonkeyPatch,
                                                capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setattr(voices, "installed", lambda module: False)
     assert voices.resolve(Voice("auto", "", 1.0, {})).engine == "silent"
-    assert "cutaway[chatterbox]" in capsys.readouterr().err
+    assert "pip install chatterbox-tts" in capsys.readouterr().err
 
 
 def test_missing_engine_and_key_fail_before_any_work(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(voices, "installed", lambda module: False)
-    with pytest.raises(FilmError, match="cutaway\\[kokoro\\]"):
+    with pytest.raises(FilmError, match="pip install kokoro-onnx"):
         voices.check_engine(Voice("kokoro", "", 1.0, {}))
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     with pytest.raises(voices.VoiceError, match="OPENAI_API_KEY"):

@@ -48,10 +48,11 @@ With Cutaway the video is a text file in your repository, next to the code it sh
 
 ## Install
 
-Python 3.11 or newer.
+Python 3.11 or newer. Cutaway installs straight from this repository, into a virtual environment
+(`python -m venv .venv && source .venv/bin/activate`); the brackets pick the extras below.
 
 ```sh
-pip install "cutaway[kokoro,check]"      # a fast local voice and the listening check
+pip install "cutaway[kokoro,check] @ git+https://github.com/adriandrotar/cutaway"
 python -m playwright install chromium    # the browser it films with (otherwise it uses Chrome or Edge)
 ```
 
@@ -203,7 +204,7 @@ starting and stopping the app itself.
       docs/film/.cutaway
     key: cutaway-${{ hashFiles('docs/film/film.toml') }}
     restore-keys: cutaway-
-- run: pip install "cutaway[kokoro]" && python -m playwright install --with-deps chromium
+- run: pip install "cutaway[kokoro] @ git+https://github.com/adriandrotar/cutaway" && python -m playwright install --with-deps chromium
 - run: cutaway make docs/film --out dist
 - uses: actions/upload-artifact@v4
   with: { name: demo-video, path: dist/ }

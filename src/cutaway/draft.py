@@ -185,13 +185,13 @@ def pick(provider: str, model: str, base_url: str) -> Writer:
         provider = "anthropic" if installed("anthropic") else "openai"
     if provider == "anthropic":
         if not installed("anthropic"):
-            raise DraftError("drafting with Claude needs its SDK: pip install 'cutaway[draft]'")
+            raise DraftError("drafting with Claude needs its SDK: pip install anthropic")
         return anthropic_writer(model or ANTHROPIC_MODEL)
     if provider == "openai":
         base = (base_url or os.environ.get("OPENAI_BASE_URL", "") or "https://api.openai.com/v1").rstrip("/")
         key = os.environ.get("OPENAI_API_KEY", "").strip()
         if base == "https://api.openai.com/v1" and not key:
-            raise DraftError("set OPENAI_API_KEY, or pip install 'cutaway[draft]' and draft with Claude, or point "
+            raise DraftError("set OPENAI_API_KEY, or pip install anthropic and draft with Claude, or point "
                              "--base-url at a local server (Ollama: http://localhost:11434/v1)")
         if not model:
             raise DraftError("say which model writes the film: --model (one that can see images)")

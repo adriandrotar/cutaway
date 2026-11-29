@@ -39,7 +39,7 @@ def parser() -> argparse.ArgumentParser:
     write.add_argument("--url", required=True, help="the page: an address, or a file in the film's folder")
     write.add_argument("--about", default="", help='what the video should show ("how to add a habit")')
     write.add_argument("--provider", default="auto", choices=("auto", "anthropic", "openai"),
-                       help="who writes it (auto: Claude if cutaway[draft] is installed, else OpenAI-compatible)")
+                       help="who writes it (auto: Claude if its SDK, anthropic, is installed, else OpenAI-compatible)")
     write.add_argument("--model", default="", help="the model (default for Claude: claude-opus-5-5)")
     write.add_argument("--base-url", default="", help="an OpenAI-compatible server, e.g. http://localhost:11434/v1")
     write.add_argument("--force", action="store_true", help="replace an existing film.toml")
@@ -102,7 +102,7 @@ def run(args: argparse.Namespace) -> int:
         narration(film, redo)
     elif args.step == "check":
         if not check.available():
-            raise FilmError("checking needs Whisper: pip install 'cutaway[check]'")
+            raise FilmError("checking needs Whisper: pip install faster-whisper")
         voice, clips = narration(film, set())
         if voice.engine == "silent":
             print("Nothing to check: the narration is silent.")
@@ -130,8 +130,9 @@ def new(target: Path) -> int:
 
 def list_voices() -> int:
     rows = [
-        ("chatterbox", "chatterbox", "natural; copies any short voice clip", "pip install 'cutaway[chatterbox]'"),
-        ("kokoro", "kokoro_onnx", "fast, clear; ~100× faster", "pip install 'cutaway[kokoro]'"),
+        ("chatterbox", "chatterbox", "natural; copies any short voice clip",
+         "pip install chatterbox-tts 'setuptools<81'"),
+        ("kokoro", "kokoro_onnx", "fast, clear; ~100× faster", "pip install kokoro-onnx"),
         ("openai", None, "cloud; needs OPENAI_API_KEY", ""),
         ("elevenlabs", None, "cloud; needs ELEVENLABS_API_KEY", ""),
         ("command", None, "any program that writes an audio file", ""),
@@ -145,7 +146,7 @@ def list_voices() -> int:
     print("\nReady-made voices for chatterbox and kokoro ([voice] voice = …):\n")
     for name in voices.PRESETS:
         print(f"    {name}" + ("  (default)" if name == voices.DEFAULT_PRESET else ""))
-    listening = "✓ installed" if check.available() else "pip install 'cutaway[check]'"
+    listening = "✓ installed" if check.available() else "pip install faster-whisper"
     print(f"\nListening check: {listening}")
     return 0
 
