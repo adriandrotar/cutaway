@@ -48,23 +48,33 @@ With Cutaway the video is a text file in your repository, next to the code it sh
 
 ## Install
 
-Python 3.11 or newer. Cutaway installs straight from this repository, into a virtual environment
-(`python -m venv .venv && source .venv/bin/activate`); the brackets pick the extras below.
+Python 3.11 or newer; 3.13 or newer to have every voice. Everything at once:
+
+```sh
+git clone https://github.com/adriandrotar/cutaway && cd cutaway
+python3 -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python -m playwright install chromium                  # the browser it films with (or it uses Chrome or Edge)
+```
+
+That brings both local voices, the listening check and `cutaway draft`. To update: `git pull` and the same `pip`
+line. Chatterbox brings PyTorch (a few GB); on Python 3.11 and 3.12 it's left out, as its NumPy clashes with
+Kokoro's there.
+
+Or just the parts you want, without cloning:
 
 ```sh
 pip install "cutaway[kokoro,check] @ git+https://github.com/adriandrotar/cutaway"
-python -m playwright install chromium    # the browser it films with (otherwise it uses Chrome or Edge)
 ```
 
 | Extra | Adds |
 |---|---|
-| `cutaway[chatterbox]` | The most natural local voice ([Chatterbox](https://github.com/resemble-ai/chatterbox), MIT). Large (PyTorch); quickest with a GPU or Apple Silicon |
-| `cutaway[kokoro]` | A clear, very fast local voice ([Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), Apache 2.0) for any CPU |
-| `cutaway[check]` | The listening check ([faster-whisper](https://github.com/SYSTRAN/faster-whisper), MIT) |
-| `cutaway[draft]` | `cutaway draft` with Claude ([Anthropic's SDK](https://github.com/anthropics/anthropic-sdk-python)); OpenAI-compatible APIs need nothing extra |
+| `chatterbox` | The most natural local voice ([Chatterbox](https://github.com/resemble-ai/chatterbox), MIT). Large (PyTorch); quickest with a GPU or Apple Silicon |
+| `kokoro` | A clear, very fast local voice ([Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), Apache 2.0) for any CPU |
+| `check` | The listening check ([faster-whisper](https://github.com/SYSTRAN/faster-whisper), MIT) |
+| `draft` | `cutaway draft` with Claude ([Anthropic's SDK](https://github.com/anthropics/anthropic-sdk-python)); OpenAI-compatible APIs need nothing extra |
 
-Chatterbox and Kokoro need different NumPy versions on Python 3.11 and 3.12; for both in one environment, use
-Python 3.13. ffmpeg comes bundled; set `CUTAWAY_FFMPEG` to use your own.
+ffmpeg comes bundled; set `CUTAWAY_FFMPEG` to use your own. `cutaway voices` shows what's installed.
 
 ## Use
 
