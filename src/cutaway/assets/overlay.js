@@ -14,8 +14,8 @@
     * { box-sizing: border-box }
     .page, .screen { position: fixed; left: 0; top: 0; width: ${W}px; height: ${H}px; overflow: hidden }
     .screen { transform-origin: 0 0 }
-    .spot { position: absolute; border-radius: 12px; box-shadow: 0 0 0 200vmax rgba(4, 6, 10, .58),
-      0 0 0 2px ${style.accent}; opacity: 0 }
+    .spot { position: absolute; border-radius: 12px; box-shadow: 0 0 0 2px ${style.accent},
+      0 0 ${H * 0.05}px ${H * 0.012}px rgba(4, 6, 10, .22), 0 0 0 200vmax rgba(4, 6, 10, .38); opacity: 0 }
     .cursor { position: absolute; left: 0; top: 0; width: ${H * 0.034}px; transform-origin: 0 0;
       filter: drop-shadow(0 ${H * 0.003}px ${H * 0.005}px rgba(0, 0, 0, .35)); opacity: 0 }
     .ripple { position: absolute; width: ${H * 0.07}px; height: ${H * 0.07}px; margin: -${H * 0.035}px 0 0 -${H * 0.035}px;

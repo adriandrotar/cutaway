@@ -20,7 +20,7 @@ do = [{ type = "Stretch for five minutes", into = "#habit" }, { press = "Enter" 
 
 [[scene]]
 say = "When you've done it, tick it off, and your streak grows by a day."
-do = [{ zoom = "#list" }, { click = "#list li:first-child button" }, { zoom = "out" }]
+do = [{ zoom = "#today" }, { click = "#list li:first-child button" }, { zoom = "out" }]
 ```
 
 ## Why
@@ -80,9 +80,9 @@ name = "demo"                  # the output's file name (default: the folder's n
 title = "Streak"               # title card; leave it out for none
 subtitle = "A tiny habit tracker"
 url = "page.html"              # a page in this folder, or an address
-size = "1920x1080"             # the page's size in CSS pixels; vertical works too: "1080x1920"
+size = "1280x720"              # the window the page is laid out in; smaller shows it larger. Vertical: "720x1280"
 device = "iPhone 15"           # instead of size: a Playwright device (its screen, pixel density and touch)
-quality = "1080p"              # or "4k": the page drawn at twice the density (3840x2160 at the default size)
+quality = "1080p"              # the video: 1920x1080 at the default size, or "4k" for 3840x2160, drawn sharp
 fps = 30                       # 24, 25, 30, 50 or 60
 music = "ambient"              # a quiet synthesised pad, "none", or your own audio file (looped, ducked)
 captions = true                # burned-in captions; an .srt is always written as well

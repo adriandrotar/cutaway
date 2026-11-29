@@ -173,7 +173,7 @@ def test_overlay_stays_above_a_modal_dialog(tmp_path: Path) -> None:
     folder = film_folder(tmp_path, page, '[[scene]]\nsay = "Look inside the dialog."\ndo = [{ highlight = "#inside" }]')
     video = make(load(folder), Options(draft=False, gif=False, poster=False, check=False, out=tmp_path))
     in_dialog = frame_at(video, 1.5, 1080, 585)  # inside the white dialog, away from the button
-    assert max(in_dialog) < 140  # dimmed: the spotlight is drawn above the dialog, not hidden under it
+    assert max(in_dialog) < 200  # dimmed (white is 255): the spotlight is drawn above the dialog, not hidden under it
 
 
 def test_elements_shown_by_a_timer_are_waited_for(tmp_path: Path) -> None:

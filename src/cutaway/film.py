@@ -11,7 +11,7 @@ FILE_NAME = "film.toml"
 SIZE = re.compile(r"^(\d{3,4})x(\d{3,4})$")
 COLOUR = re.compile(r"^#[0-9a-fA-F]{6}$")
 SCENE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
-QUALITIES = {"1080p": 1.0, "4k": 2.0}
+QUALITIES = {"1080p": 1080, "4k": 2160}  # the video's short side, in pixels
 ENGINES = ("auto", "chatterbox", "kokoro", "openai", "elevenlabs", "command", "files", "silent")
 
 # What each action may carry besides its own verb. `for` overrides the default duration; `at` starts it at a set
@@ -131,7 +131,7 @@ def parse(raw: dict[str, object], folder: Path) -> Film:
                "title_hold", "settle", "name", "voice", "style", "app", "scene", "end"})
     url = top.text("url", required=True)
     device = top.text("device", default="")
-    size = top.text("size", default="1920x1080")
+    size = top.text("size", default="1280x720")
     match = SIZE.match(size)
     if not match:
         raise FilmError(f'film.toml: size must look like "1920x1080", got {size!r}')
@@ -140,6 +140,10 @@ def parse(raw: dict[str, object], folder: Path) -> Film:
     quality = top.text("quality", default="1080p")
     if quality not in QUALITIES:
         raise FilmError(f'film.toml: quality must be one of {", ".join(QUALITIES)}, got {quality!r}')
+    width, height = int(match.group(1)), int(match.group(2))
+    # The page is laid out at `size` and drawn at whatever density makes the video 1080p or 4K, so a smaller size
+    # shows the page larger. A device keeps its own density (doubled for 4K).
+    scale = QUALITIES[quality] / 1080 if device else QUALITIES[quality] / min(width, height)
     fps = int(top.number("fps", default=30))
     if fps not in (24, 25, 30, 50, 60):
         raise FilmError(f"film.toml: fps must be 24, 25, 30, 50 or 60, got {fps}")
@@ -171,7 +175,7 @@ def parse(raw: dict[str, object], folder: Path) -> Film:
 
     return Film(
         folder=folder, name=name, title=top.text("title", default=""), subtitle=top.text("subtitle", default=""),
-        url=url, width=int(match.group(1)), height=int(match.group(2)), device=device, scale=QUALITIES[quality],
+        url=url, width=width, height=height, device=device, scale=scale,
         fps=fps, music=music, captions=top.flag("captions", default=True), gap=top.number("gap", default=0.6),
         title_hold=top.number("title_hold", default=2.5 if "title" in raw else 0.0),
         settle=top.number("settle", default=1.0), voice=parse_voice(raw.get("voice", {})),

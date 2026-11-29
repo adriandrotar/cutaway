@@ -27,7 +27,7 @@ do = [{ type = "Stretch for five minutes", into = "#habit" }, { press = "Enter" 
 [[scene]]
 id = "done"
 say = "When you've done it, tick it off, and your streak grows by a day."
-do = [{ zoom = "#list", scale = 1.6 }, { click = "#list li:first-child button" }, { wait = 1 }, { zoom = "out" }]
+do = [{ zoom = "#today" }, { click = "#list li:first-child button" }, { wait = 1 }, { zoom = "out" }]
 
 [[scene]]
 id = "progress"

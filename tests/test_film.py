@@ -15,13 +15,21 @@ def film(**top: object) -> dict[str, object]:
 
 def test_minimal_film_gets_sensible_defaults() -> None:
     parsed = parse(film(), FOLDER)
-    assert (parsed.width, parsed.height, parsed.fps, parsed.scale) == (1920, 1080, 30, 1.0)
+    assert (parsed.width, parsed.height, parsed.fps, parsed.scale) == (1280, 720, 30, 1.5)
     assert parsed.name == "demo"
     assert parsed.scenes[0].id == "scene-01"
     assert parsed.scenes[0].caption == "Hello there."
     assert parsed.voice.engine == "auto"
     assert parsed.title_hold == 0.0  # no title, no title card
     assert parsed.is_local_page()
+
+
+@pytest.mark.parametrize(("top", "scale"), [
+    ({"size": "1920x1080"}, 1.0), ({"size": "1920x1080", "quality": "4k"}, 2.0), ({"size": "1080x1920"}, 1.0),
+    ({"size": "1440x810", "quality": "4k"}, 2160 / 810), ({"device": "iPhone 15", "quality": "4k"}, 2.0),
+])
+def test_quality_sets_the_videos_size_whatever_the_pages(top: dict[str, object], scale: float) -> None:
+    assert parse(film(**top), FOLDER).scale == pytest.approx(scale)
 
 
 def test_title_brings_a_title_card() -> None:
