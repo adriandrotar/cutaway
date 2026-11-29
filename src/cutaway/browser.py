@@ -216,7 +216,8 @@ def open_page(film: Film, url: str, recording: bool) -> Iterator[tuple[FilmPage,
         screen = screen_for(film, playwright)
         browser = launch(playwright, headless=recording, args=args)
         try:
-            context = browser.new_context(**screen.context)  # type: ignore[arg-type]
+            # The overlay is drawn with inline styles, which a page's Content-Security-Policy may forbid.
+            context = browser.new_context(**screen.context, bypass_csp=True)  # type: ignore[arg-type]
             style = {"width": screen.width, "height": screen.height, "background": film.style.background,
                      "text": film.style.text, "accent": film.style.accent, "font": film.style.font,
                      "logo": logo_uri(film.style.logo)}

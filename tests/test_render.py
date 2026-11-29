@@ -176,6 +176,14 @@ def test_overlay_stays_above_a_modal_dialog(tmp_path: Path) -> None:
     assert max(in_dialog) < 200  # dimmed (white is 255): the spotlight is drawn above the dialog, not hidden under it
 
 
+def test_overlay_works_on_a_page_whose_policy_forbids_inline_styles(tmp_path: Path) -> None:
+    page = """<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'">
+      <body><h1 id=big>Big</h1><p id=far>Far away</p></body>"""
+    folder = film_folder(tmp_path, page, '[[scene]]\nsay = "Look at the heading."\ndo = [{ highlight = "#big" }]')
+    video = make(load(folder), Options(draft=False, gif=False, poster=False, check=False, out=tmp_path))
+    assert max(frame_at(video, 1.5, 1700, 900)) < 200  # the corner is dimmed: the overlay's styles applied
+
+
 def test_elements_shown_by_a_timer_are_waited_for(tmp_path: Path) -> None:
     page = """<button id=open style="font-size:30px">Open</button><script>
       document.getElementById('open').onclick = () => setTimeout(() => {
