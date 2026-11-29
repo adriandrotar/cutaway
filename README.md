@@ -1,8 +1,9 @@
 # Cutaway
 
 **Narrated videos of web pages, written as a script.** Describe what to say and what to do on the page in one small
-file. Cutaway records it frame by frame, has it narrated in a natural voice, listens back to check every word was
-said, and hands you a finished MP4 with captions. When your page changes, run it again.
+file, or have a language model draft it from the page. Cutaway records it frame by frame, has it narrated in a
+natural voice, listens back to check every word was said, and hands you a finished MP4 with captions. When your
+page changes, run it again.
 
 Think of it as [vhs](https://github.com/charmbracelet/vhs) for web apps, with a voice.
 
@@ -40,6 +41,9 @@ With Cutaway the video is a text file in your repository, next to the code it sh
 - **Checked by ear.** Voice models sometimes swallow a word ("streak" came out as "street" while this README's
   video was made). Cutaway transcribes every line back, retakes the lines that lost a word, and records only
   once the narration matches the script.
+- **A first draft written for you, proven to run.** `cutaway draft` shows a language model your page and has it
+  write the film. Before you see it, Cutaway rehearses the film on the page, and sends anything that fails back
+  to be fixed. You start from a film that works and a video of it, and edit the words.
 - **Local and free by default.** Natural voices run on your own machine; cloud voices are there if you use them.
 
 ## Install
@@ -56,6 +60,7 @@ python -m playwright install chromium    # the browser it films with (otherwise 
 | `cutaway[chatterbox]` | The most natural local voice ([Chatterbox](https://github.com/resemble-ai/chatterbox), MIT). Large (PyTorch); quickest with a GPU or Apple Silicon |
 | `cutaway[kokoro]` | A clear, very fast local voice ([Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), Apache 2.0) for any CPU |
 | `cutaway[check]` | The listening check ([faster-whisper](https://github.com/SYSTRAN/faster-whisper), MIT) |
+| `cutaway[draft]` | `cutaway draft` with Claude ([Anthropic's SDK](https://github.com/anthropics/anthropic-sdk-python)); OpenAI-compatible APIs need nothing extra |
 
 Chatterbox and Kokoro need different NumPy versions on Python 3.11 and 3.12; for both in one environment, use
 Python 3.13. ffmpeg comes bundled; set `CUTAWAY_FFMPEG` to use your own.
@@ -64,6 +69,7 @@ Python 3.13. ffmpeg comes bundled; set `CUTAWAY_FFMPEG` to use your own.
 
 ```sh
 cutaway new demo                   # a working film to start from: demo/film.toml and the page it films
+cutaway draft demo --url http://localhost:3000 --about "signing up and making a first project"
 cutaway preview demo               # play it live in a browser window, with sound, to get the timing right
 cutaway make demo                  # the video: demo/demo.mp4 and demo/demo.srt
 cutaway make demo --draft          # half size, 15 fps: quick to check
@@ -72,6 +78,28 @@ cutaway narrate demo --redo intro  # a fresh take of one line
 cutaway check demo                 # listen to the narration for dropped words, without recording
 cutaway voices                     # which voice engines are installed
 ```
+
+## Drafting a film
+
+```sh
+cutaway draft promo --url http://localhost:3000 --about "how to plan a trip"
+```
+
+Cutaway opens the page and gives a language model a screenshot and a map of it: its text, and each element a film
+could use, with a selector checked to find exactly that element and how far down the page it is. The model writes
+`promo/film.toml`. Cutaway then rehearses it, silently and at draft size, exactly as `cutaway make` would run it.
+A mistake in the file, or an action that fails on the page, goes back to the model with the error, up to twice.
+You get a film that runs and `promo/.cutaway/promo/rehearsal/promo-draft.mp4` to judge it by; then reword the
+lines and render it for real. The url can be an address or a page in the film's folder.
+
+| Writer | How |
+|---|---|
+| Claude (the default with `cutaway[draft]`) | `ANTHROPIC_API_KEY` in the environment, or an `ant auth login` profile. `--model` to choose (default `claude-opus-5-5`) |
+| OpenAI | `--provider openai --model …` with `OPENAI_API_KEY`; the model must accept images |
+| A local model (Ollama, LM Studio) | `--provider openai --base-url http://localhost:11434/v1 --model …` with a vision model; nothing leaves your machine |
+
+The model is told never to buy, delete, send, sign in or out, or leave the site, but the rehearsal does click
+what it wrote. Point it at a local or test copy of anything with real data behind it.
 
 ## film.toml
 

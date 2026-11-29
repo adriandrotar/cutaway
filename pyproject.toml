@@ -27,7 +27,8 @@ dependencies = ["playwright>=1.45", "imageio-ffmpeg>=0.5"]
 chatterbox = ["chatterbox-tts>=0.1.4", "setuptools<81"]
 kokoro = ["kokoro-onnx>=0.4", "numpy>=1.24"]
 check = ["faster-whisper>=1.1"]  # hotwords
-dev = ["pytest==8.4.2", "ruff==0.14.0", "mypy==1.18.2"]
+draft = ["anthropic>=2.14"]  # server-side refusal fallbacks
+dev = ["pytest==8.4.2", "ruff==0.14.0", "mypy==1.18.2", "anthropic==2.14.0"]
 
 [project.scripts]
 cutaway = "cutaway.cli:main"
