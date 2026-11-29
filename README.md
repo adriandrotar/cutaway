@@ -48,7 +48,9 @@ With Cutaway the video is a text file in your repository, next to the code it sh
 
 ## Install
 
-Python 3.11 or newer; 3.13 or newer to have every voice. Everything at once:
+Python 3.11 to 3.14; 3.13 or 3.14 to have every voice. Python 3.15 is too new for now: onnxruntime, which the
+local voices and the listening check need, isn't released for it yet. If `python3 --version` says 3.15, use
+`python3.14` (or `python3.13`) in the line that makes the virtual environment. Everything at once:
 
 ```sh
 git clone https://github.com/adriandrotar/cutaway && cd cutaway
@@ -186,7 +188,7 @@ long as its line or its actions, whichever is longer.
 | `{ click = "#start" }` | Moves the cursor there and clicks (a real click) | |
 | `{ hover = ".card" }` | Moves the cursor there | |
 | `{ type = "hello", into = "#search" }` | Clicks the field and types at a human rhythm (without `into`: types into whatever has focus) | `speed`, characters a second |
-| `{ press = "Enter" }` | Presses a key: `"Control+A"`, `"ArrowDown"`, … | |
+| `{ press = "Enter" }` | Presses a key: `"ArrowDown"`, `"ControlOrMeta+A"` (Ctrl, or Cmd on a Mac), … | |
 | `{ scroll = "#pricing" }` | Scrolls it into view, in the page or whichever box it scrolls in; also `"top"`, `"bottom"` or a pixel offset | `align = "top"` (default: centred) |
 | `{ zoom = "#chart" }` | Moves the camera in to frame it; `{ zoom = "out" }` goes back | `scale`, for an exact zoom |
 | `{ highlight = "#plan" }` | Dims everything else until the scene ends | `{ highlight = "off" }` |

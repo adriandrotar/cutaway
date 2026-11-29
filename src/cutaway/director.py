@@ -142,7 +142,7 @@ class Director:
             selector = str(action.options["into"]) if verb == "type" else str(action.target)
             rect = self.on_screen(page, selector, where)
             if self.film.captions and rect.centre[1] > self.height * (1 - CAPTION_BAND):
-                self.under_captions(selector, where)
+                self.under_captions(page, selector, rect, where)
             resolved.cursor_from = self.state.cursor
             resolved.cursor_to = rect.centre
             self.state.cursor = rect.centre
@@ -165,20 +165,34 @@ class Director:
             if lit is None:  # a typo would otherwise just film no spotlight
                 raise ActionError(f"{where}: no visible element matches {action.target!r}")
             band = self.height * (1 - CAPTION_BAND)  # where the captions start
-            fits_above = lit.h <= band
-            if fits_above and lit.y + lit.h > (band if self.film.captions else self.height) + self.height * 0.02:
+            limit = band if self.film.captions else self.height
+            if lit.h <= band and lit.y + lit.h > limit + self.height * 0.02:
+                advice = ("scroll so all of it shows (it fits)" if self.can_raise(page, str(action.target), lit, limit)
+                          else self.page_ends())
                 print(f"! {where}: {action.target!r} is cut off at the bottom of the frame" +
-                      (" or runs under the captions" if self.film.captions else "") +
-                      "; scroll so all of it shows (it fits)", file=sys.stderr)
+                      (" or runs under the captions" if self.film.captions else "") + f"; {advice}", file=sys.stderr)
         elif verb == "scroll":
             plan = page.scroll_plan(action.target, str(action.options.get("align", "center")))
             if plan is None:
                 raise ActionError(f"{where}: no element matches {action.target!r}")
             resolved.scroll = plan
 
-    def under_captions(self, selector: str, where: str) -> None:
-        print(f"! {where}: {selector!r} reaches into the bottom of the frame, where captions are shown; scroll so it "
-              "sits higher, or set captions = false", file=sys.stderr)
+    def under_captions(self, page: Page, selector: str, rect: Rect, where: str) -> None:
+        band = self.height * (1 - CAPTION_BAND)
+        advice = ("scroll so it sits higher, or set captions = false"
+                  if self.can_raise(page, selector, Rect(rect.x, rect.centre[1], 0, 0), band) else self.page_ends())
+        print(f"! {where}: {selector!r} reaches into the bottom of the frame, where captions are shown; {advice}",
+              file=sys.stderr)
+
+    @staticmethod
+    def can_raise(page: Page, selector: str, rect: Rect, limit: float) -> bool:
+        """Whether the page can still scroll far enough to bring the bottom of `rect` up to `limit`."""
+        plan = page.scroll_plan(selector, "top")
+        return plan is not None and plan.end - plan.start >= rect.y + rect.h - limit
+
+    def page_ends(self) -> str:
+        return ("the page ends there, so no scroll lifts it higher: point at a smaller part of it" +
+                (", or set captions = false" if self.film.captions else ""))
 
     def on_screen(self, page: Page, selector: str, where: str) -> Rect:
         rect = page.rect(selector)

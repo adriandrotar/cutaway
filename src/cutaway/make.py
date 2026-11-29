@@ -49,7 +49,7 @@ def listen(film: Film, voice: Voice, clips: dict[str, Path], model: str) -> dict
         print("✓ Narration checked (no line changed since)")
         return clips
     for attempt in range(RETRIES + 1):
-        results = check.listen(todo, script, model)
+        results = check.listen(todo, script, model, film.title)
         for result in results:
             if result.ok:
                 passed.add(heard_key(todo[result.key], model))

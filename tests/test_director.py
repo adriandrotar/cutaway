@@ -189,3 +189,14 @@ def test_something_under_the_captions_is_flagged(capsys: pytest.CaptureFixture[s
     assert "'#card' is cut off at the bottom of the frame or runs under the captions" in capsys.readouterr().err
     run(film_with([{"hover": "#low"}], captions=False), low, 2)
     assert capsys.readouterr().err == ""
+
+
+def test_at_the_end_of_the_page_it_says_no_scroll_will_help(capsys: pytest.CaptureFixture[str]) -> None:
+    class Bottom(FakePage):  # scrolled as far as the page goes
+        def scroll_plan(self, target: str | float, align: str) -> ScrollPlan | None:
+            return ScrollPlan(0, 900.0, 900.0)
+
+    page = Bottom({"#low": Rect(100, 950, 300, 60), "#list": Rect(100, 500, 600, 520)})
+    run(film_with([{"highlight": "#list"}, {"hover": "#low"}]), page, 3)
+    err = capsys.readouterr().err
+    assert err.count("the page ends there, so no scroll lifts it higher") == 2 and "scroll so" not in err

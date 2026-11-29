@@ -99,7 +99,14 @@ def samples(clip: Path) -> object:
 MODELS: dict[str, object] = {}
 
 
-def listen(clips: dict[str, Path], script: dict[str, str], model_name: str) -> list[Result]:
+def hotwords(script: dict[str, str], title: str) -> str:
+    """The names the transcriber should expect: the film's title (the product, often the first word of a line, where
+    it can't be told from any other capitalised word) and the script's capitalised words mid-sentence."""
+    found = " ".join([title] + [names(text) for text in script.values()])
+    return " ".join(dict.fromkeys(re.findall(r"[A-Za-z0-9]+", found)))
+
+
+def listen(clips: dict[str, Path], script: dict[str, str], model_name: str, title: str) -> list[Result]:
     import logging
 
     import ctranslate2
@@ -111,12 +118,12 @@ def listen(clips: dict[str, Path], script: dict[str, str], model_name: str) -> l
         MODELS[model_name] = WhisperModel(model_name, device="auto", compute_type="int8")
     model = MODELS[model_name]
     assert isinstance(model, WhisperModel)
-    # The whole script's names, not just the line's: "your streak grows" is about the product called Streak.
-    hotwords = " ".join(dict.fromkeys(" ".join(names(text) for text in script.values()).split()))
+    # The whole film's names, not just the line's: "your streak grows" is about the product called Streak.
+    expected = hotwords(script, title)
     results = []
     for key, clip in clips.items():
         segments, _ = model.transcribe(samples(clip), language="en", beam_size=5, vad_filter=False,
-                                       hotwords=hotwords or None, condition_on_previous_text=False)
+                                       hotwords=expected or None, condition_on_previous_text=False)
         heard = " ".join(segment.text.strip() for segment in segments)
         results.append(Result(key, heard, missing_words(script[key], heard)))
     return results

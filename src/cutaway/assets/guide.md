@@ -52,7 +52,7 @@ Actions run one after another while the line is spoken:
 | `{ click = "SEL" }` | moves the cursor there and clicks | 1 s |
 | `{ hover = "SEL" }` | moves the cursor there | 0.8 s |
 | `{ type = "text", into = "SEL" }` | clicks the field and types | 1 s + 14 characters a second |
-| `{ press = "Enter" }` | a key: `"Tab"`, `"Escape"`, `"ArrowDown"`, `"Control+A"` | 0.4 s |
+| `{ press = "Enter" }` | a key: `"Tab"`, `"Escape"`, `"ArrowDown"`, `"ControlOrMeta+A"` (Ctrl, or Cmd on a Mac) | 0.4 s |
 | `{ scroll = "SEL" }` | scrolls it into view, centred (`align = "top"`: to the top); also `"top"`, `"bottom"` | 1.2 s |
 | `{ zoom = "SEL" }` | the camera moves in to frame it; `{ zoom = "out" }` goes back | 1.1 s |
 | `{ highlight = "SEL" }` | dims everything else until the scene ends; `{ highlight = "off" }` | 0.5 s |
