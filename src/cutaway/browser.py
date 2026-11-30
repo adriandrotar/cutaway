@@ -24,12 +24,16 @@ from pathlib import Path
 from typing import Any
 
 from playwright.sync_api import Browser, Error, Page, Playwright, Request, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from cutaway.director import Rect, ScrollPlan
-from cutaway.film import LOGO_TYPES, App, Film, FilmError
+from cutaway.film import LOGO_TYPES, Action, App, Film, FilmError
 
 ELEMENT_WAIT = 4.0  # real seconds an element may take to appear (data still loading) before it counts as missing
 NAVIGATION_WAIT = 30.0  # real seconds a new page may take to arrive after a click
+
+
+BEFORE_TIMEOUT_MS = 10_000  # how long a `before` action waits for what it acts on
 
 
 class BrowserError(RuntimeError):
@@ -231,9 +235,44 @@ def open_page(film: Film, url: str, recording: bool) -> Iterator[tuple[FilmPage,
                 raise BrowserError(f"couldn't open {url}: {str(error).splitlines()[0]}") from None
             film_page = FilmPage(page, screen, recording)
             film_page.settle(film.settle)
+            before(page, film_page, film.before)
             yield film_page, screen
         finally:
             browser.close()
+
+
+def before(page: Page, film_page: FilmPage, actions: tuple[Action, ...]) -> None:
+    """The film's `before` actions, done off camera once the page has loaded: a cookie banner refused, a pop-up
+    closed. Each gets a moment for the page to react before the next, and the first frame."""
+    for n, action in enumerate(actions, 1):
+        where = f"before, action {n} ({action.describe()})"
+        target = str(action.options.get("into", action.target))
+        try:
+            if action.verb == "wait":
+                film_page.settle(float(action.target))
+                continue
+            if action.verb == "goto":
+                film_page.goto(str(action.target))
+            elif action.verb == "press":
+                page.keyboard.press(str(action.target))
+            elif action.verb == "scroll" and (action.target in ("top", "bottom") or isinstance(action.target, float)):
+                page.evaluate("t => scrollTo(0, t === 'top' ? 0 : t === 'bottom' ? document.body.scrollHeight : t)",
+                              action.target)
+            else:
+                found = page.locator(target).first
+                found.wait_for(state="visible", timeout=BEFORE_TIMEOUT_MS)
+                if action.verb == "click":
+                    found.click(force=True, timeout=BEFORE_TIMEOUT_MS)  # force: the held clock stops "stable" checks
+                elif action.verb == "hover":
+                    found.hover(force=True, timeout=BEFORE_TIMEOUT_MS)
+                elif action.verb == "type":
+                    found.fill(str(action.target), timeout=BEFORE_TIMEOUT_MS)
+                else:
+                    found.scroll_into_view_if_needed(timeout=BEFORE_TIMEOUT_MS)
+        except PlaywrightTimeout:
+            raise BrowserError(f"{where}: nothing visible matches {target!r} within "
+                               f"{BEFORE_TIMEOUT_MS // 1000} seconds (has the page changed?)") from None
+        film_page.settle(0.6)
 
 
 def logo_uri(logo: Path | None) -> str:
@@ -245,15 +284,21 @@ def logo_uri(logo: Path | None) -> str:
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
     """Serves the film's folder, except hidden files and folders (.env, .git, Cutaway's own .cutaway)."""
 
-    def do_GET(self) -> None:  # noqa: N802 - the stdlib's name
+    def hidden(self) -> bool:
         path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
-        if any(part.startswith(".") for part in path.split("/") if part):
+        return any(part.startswith(".") for part in path.split("/") if part)
+
+    def do_GET(self) -> None:  # noqa: N802 - the stdlib's name
+        if self.hidden():
             self.send_error(404)
             return
         super().do_GET()
 
-    def do_HEAD(self) -> None:  # noqa: N802
-        self.do_GET()
+    def do_HEAD(self) -> None:  # noqa: N802 - headers only: a HEAD answer must not carry the file
+        if self.hidden():
+            self.send_error(404)
+            return
+        super().do_HEAD()
 
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002 - the stdlib's name
         pass
@@ -308,11 +353,14 @@ def answers(url: str) -> bool:
 
 
 def stop(process: subprocess.Popen[bytes]) -> None:
-    if process.poll() is not None:
-        return
     if sys.platform == "win32":
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True, check=False)
-        process.wait(timeout=10)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.wait(timeout=10)
+        return
+    if process.poll() is not None:  # the shell has gone, but what it started may still run: the group goes too
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(process.pid, signal.SIGKILL)
         return
     os.killpg(process.pid, signal.SIGTERM)
     try:
@@ -329,8 +377,8 @@ def stop(process: subprocess.Popen[bytes]) -> None:
 def film_url(film: Film) -> Iterator[str]:
     """The address to film: the local page served, or the app started, or the URL as given."""
     if film.is_local_page():
-        path, _, rest = film.url.partition("?") if "?" in film.url else film.url.partition("#")
-        query = ("?" if "?" in film.url else "#") + rest if rest else ""
+        cut = min((i for i in (film.url.find("?"), film.url.find("#")) if i >= 0), default=len(film.url))
+        path, query = film.url[:cut], film.url[cut:]  # whichever of ? and # comes first ends the file's name
         page = (film.folder / path).resolve()
         if not page.is_file() or not page.is_relative_to(film.folder):
             raise FilmError(f"url: {film.url} is neither a web address nor a file in the film's folder")

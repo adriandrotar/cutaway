@@ -190,7 +190,9 @@ def film_toml(answer: dict[str, Any], url: str, selectors: list[str]) -> str:
         if not say:
             raise Unusable(f"scene {number} has nothing to say")
         base = re.sub(r"[^a-z0-9]+", "-", str(scene.get("id", "")).lower()).strip("-")[:30] or f"scene-{number:02d}"
-        scene_id = base if base not in used and base != "end" else f"{base}-{number}"
+        scene_id, extra = base, number
+        while scene_id in used or scene_id == "end":  # "x-3" may already be taken: keep counting until it's free
+            scene_id, extra = f"{base}-{extra}", extra + 1
         used.add(scene_id)
         actions = [action_toml(action, selectors, f"scene {number} ({scene_id}), action {i}")
                    for i, action in enumerate(scene.get("actions") or [], 1)]

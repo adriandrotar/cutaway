@@ -150,6 +150,7 @@ music = "ambient"              # a quiet synthesised pad, "none", or your own au
 captions = true                # burned-in captions; an .srt is always written as well
 gap = 0.6                      # seconds of quiet after each line
 settle = 1.0                   # seconds the page runs before filming starts
+before = [{ click = "button[data-reject-cookies]" }]  # done off camera first: a cookie banner refused, a pop-up closed
 
 [voice]
 engine = "auto"                # chatterbox, kokoro, openai, elevenlabs, command, files or silent; auto = best installed
@@ -196,8 +197,13 @@ long as its line or its actions, whichever is longer.
 | `{ goto = "/settings" }` | Opens another page (relative to the current one, or a full address) | |
 | `{ js = "app.reset()" }` | Runs a script in the page | |
 
-Every action also takes `for`, the seconds it should last at least, and `at`, to start it that many seconds after
-the line starts being spoken and land it on a word (later, if the actions before it are still running). An element that's missing or off screen stops the render with the scene, the
+Every action also takes `for`, the seconds it should last at least (a long scroll reads better slower: the rehearsal
+says when one is a blur), and `at`, to start it that many seconds after the line starts being spoken and land it on a
+word (later, if the actions before it are still running).
+
+`before` holds actions done off camera once the page has loaded: click, type, press, hover, scroll, wait and goto.
+It's for what a viewer shouldn't see: refusing a cookie banner (and closing the confirmation some sites show after),
+closing a newsletter pop-up, or opening the tab the film starts on. An element that's missing or off screen stops the render with the scene, the
 time and the action, rather than filming the wrong thing.
 
 ### Voices
