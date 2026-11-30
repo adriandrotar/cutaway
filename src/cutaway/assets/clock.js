@@ -70,15 +70,22 @@
     try {
       for (const animation of document.getAnimations()) {
         if (heldByPage.has(animation) || animation.playState === "finished") continue;
-        if (!started.has(animation)) {
-          // It starts when the clock first sees it (counting any progress it already has), the same every render.
-          started.set(animation, now - (animation.playState === "paused" ? Number(animation.currentTime) || 0 : 0));
-          animation.pause();
+        // A scroll-driven animation (CSS animation-timeline: scroll() or view()) follows the scroll position, which
+        // the film already moves frame by frame: it has no time to hold, and setting one throws.
+        if (animation.timeline && !(animation.timeline instanceof DocumentTimeline)) continue;
+        try {
+          if (!started.has(animation)) {
+            // It starts when the clock first sees it (counting any progress it already has), the same every render.
+            started.set(animation, now - (animation.playState === "paused" ? Number(animation.currentTime) || 0 : 0));
+            animation.pause();
+          }
+          const t = now - started.get(animation);
+          const timing = animation.effect && animation.effect.getComputedTiming();
+          if (timing && Number.isFinite(timing.endTime) && t >= timing.endTime) animation.finish(); // fires finished
+          else animation.currentTime = t;
+        } catch (error) {
+          heldByPage.add(animation);  // one the browser won't move by time: left to run its own way, never fatal
         }
-        const t = now - started.get(animation);
-        const timing = animation.effect && animation.effect.getComputedTiming();
-        if (timing && Number.isFinite(timing.endTime) && t >= timing.endTime) animation.finish(); // fires finished
-        else animation.currentTime = t;
       }
     } finally { driving = false; }
   }

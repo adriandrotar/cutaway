@@ -74,9 +74,9 @@ def test_starter_film_renders(starter: Path) -> None:
     length, size = probe(video)
     assert size == "960x540"
     assert 20 < length < 45
-    assert (out / "demo.srt").read_text(encoding="utf-8").startswith("1\n00:00:0")
-    assert (out / "demo.gif").stat().st_size > 10_000
-    assert (out / "demo.jpg").stat().st_size > 5_000
+    assert (out / "demo-draft.srt").read_text(encoding="utf-8").startswith("1\n00:00:0")
+    assert (out / "demo-draft.gif").stat().st_size > 10_000
+    assert (out / "demo-draft.jpg").stat().st_size > 5_000
 
 
 def test_phone_film_with_navigation(tmp_path: Path) -> None:

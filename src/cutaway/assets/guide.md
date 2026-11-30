@@ -59,7 +59,16 @@ Actions run one after another while the line is spoken:
 | `{ wait = 1.5 }` | waits | |
 | `{ goto = "/settings" }` | opens another page of the same site | 0.6 s |
 
-Any action can take `at = 2.0`, seconds after the line starts, to land it on a word.
+Any action can take `at = 2.0`, seconds after the line starts, to land it on a word, and `for = 3` to last at least
+that long (a long scroll reads better slower).
+
+A cookie banner, newsletter pop-up or "accept" bar on a real site: deal with it off camera, before the first frame,
+with `before = [...]` at the top of film.toml (click, type, press, hover, scroll, wait and goto). For cookies, refuse
+the optional ones (the "reject" button `look` lists), and add a second click if the site then shows a confirmation:
+
+```toml
+before = [{ click = "button[data-reject-cookies=\"true\"]" }, { click = "button[data-hide-cookie-banner=\"true\"]" }]
+```
 
 What makes a good film:
 - 4 to 7 scenes telling one story: what it is, what you do with it, why it's worth it. Show, don't list.
@@ -94,8 +103,8 @@ otherwise it times the lines at a calm reading pace, and the real voice will be 
 stops with the scene, the time and the reason: fix film.toml and rehearse again. When it passes, open the sheet
 of stills it saves (`sheet.jpg`: each scene's start, middle and end, one scene a row) and check the film looks
 right: things on screen when they're talked about, nothing cut in half or hidden under a caption, zooms that
-frame what they should. Read any `!` warnings too: a zoom that barely moves in, or something
-that reaches down under the captions. A failure to rehearse is never a reason to drop the
+frame what they should. Read any `!` warnings too: a zoom that barely moves in, something that reaches down under
+the captions, or a scroll too fast to follow. A failure to rehearse is never a reason to drop the
 rehearsal.
 
 ## 4. Make the video

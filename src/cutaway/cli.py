@@ -19,6 +19,8 @@ import sys
 from importlib import resources
 from pathlib import Path
 
+from playwright.sync_api import Error as PlaywrightError
+
 from cutaway import __version__, check, voices
 from cutaway.browser import BrowserError
 from cutaway.director import ActionError
@@ -83,6 +85,11 @@ def main(argv: list[str] | None = None) -> int:
         return run(args)
     except (FilmError, ActionError, BrowserError, voices.VoiceError, MediaError, CheckFailed, DraftError) as error:
         print(f"✗ {error}", file=sys.stderr)
+        return 1
+    except PlaywrightError as error:  # something on the page the browser couldn't do: one line, not a traceback
+        message = str(error).splitlines()[0] if str(error) else type(error).__name__
+        print(f"✗ the browser stopped: {message}\n  (if it happens again on this page, please report it: "
+              "https://github.com/adriandrotar/cutaway/issues)", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("\nStopped.", file=sys.stderr)

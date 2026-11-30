@@ -15,7 +15,7 @@ QUALITIES = {"1080p": 1080, "4k": 2160}  # the video's short side, in pixels
 ENGINES = ("auto", "chatterbox", "kokoro", "openai", "elevenlabs", "command", "files", "silent")
 
 # What each action may carry besides its own verb. `for` overrides the default duration; `at` starts it at a set
-# moment of its scene (seconds from the scene's start) instead of straight after the previous action.
+# moment (seconds after its scene's line starts being spoken) instead of straight after the previous action.
 COMMON = {"for", "at"}
 VERBS: dict[str, set[str]] = {
     "wait": set(),
@@ -96,6 +96,7 @@ class Film:
     voice: Voice
     style: Style
     app: App | None
+    before: tuple[Action, ...]  # done unfilmed once the page has loaded: a cookie banner refused, a pop-up closed
     scenes: tuple[Scene, ...]
     end_text: str
     end_say: str
@@ -128,7 +129,7 @@ def load(path: Path) -> Film:
 def parse(raw: dict[str, object], folder: Path) -> Film:
     top = Table(raw, "film.toml")
     top.allow({"title", "subtitle", "url", "size", "device", "quality", "fps", "music", "captions", "gap",
-               "title_hold", "settle", "name", "voice", "style", "app", "scene", "end"})
+               "title_hold", "settle", "name", "voice", "style", "app", "before", "scene", "end"})
     url = top.text("url", required=True)
     device = top.text("device", default="")
     size = top.text("size", default="1280x720")
@@ -153,6 +154,8 @@ def parse(raw: dict[str, object], folder: Path) -> Film:
     name = top.text("name", default=slug(folder.name))
     if not SCENE_ID.match(name):
         raise FilmError(f"film.toml: name {name!r} must be lowercase letters, digits and dashes")
+
+    before = parse_before(raw.get("before", []))
 
     scenes_raw = raw.get("scene", [])
     if not isinstance(scenes_raw, list) or not scenes_raw:
@@ -179,7 +182,7 @@ def parse(raw: dict[str, object], folder: Path) -> Film:
         fps=fps, music=music, captions=top.flag("captions", default=True), gap=top.number("gap", default=0.6),
         title_hold=top.number("title_hold", default=2.5 if "title" in raw else 0.0),
         settle=top.number("settle", default=1.0), voice=parse_voice(raw.get("voice", {})),
-        style=parse_style(raw.get("style", {}), folder), app=app, scenes=scenes,
+        style=parse_style(raw.get("style", {}), folder), app=app, before=before, scenes=scenes,
         end_text=end.text("text", default=""), end_say=end.text("say", default=""))
 
 
@@ -220,6 +223,23 @@ def parse_scene(raw: object, number: int) -> Scene:
     return Scene(scene_id, say, caption, actions)
 
 
+OFF_CAMERA = ("click", "hover", "type", "press", "scroll", "wait", "goto")
+
+
+def parse_before(raw: object) -> tuple[Action, ...]:
+    """`before = [...]`: actions done off camera before the first frame, such as refusing a cookie banner."""
+    if not isinstance(raw, list):
+        raise FilmError('film.toml: before is a list of actions, e.g. before = [{ click = "#reject-cookies" }]')
+    actions = tuple(parse_action(item, f"before, action {n}") for n, item in enumerate(raw, 1))
+    for n, action in enumerate(actions, 1):
+        if action.verb not in OFF_CAMERA:
+            raise FilmError(f"before, action {n}: {action.verb} is for the camera; before takes "
+                            f"{', '.join(OFF_CAMERA)}")
+        if "at" in action.options or "for" in action.options:
+            raise FilmError(f"before, action {n}: nothing before the film is timed (at and for are for scenes)")
+    return actions
+
+
 def parse_action(raw: object, where: str) -> Action:
     if not isinstance(raw, dict):
         raise FilmError(f"{where}: each action is a table, e.g. {{ click = \"#start\" }}")
@@ -235,9 +255,9 @@ def parse_action(raw: object, where: str) -> Action:
         allowed = sorted(COMMON | VERBS[verb])
         raise FilmError(f"{where}: {verb} doesn't take {', '.join(sorted(extra))} (it takes {', '.join(allowed)})")
     target = raw[verb]
-    if verb in ("wait",) and not isinstance(target, (int, float)):
+    if verb in ("wait",) and (not isinstance(target, (int, float)) or isinstance(target, bool)):
         raise FilmError(f"{where}: wait takes seconds, e.g. {{ wait = 1.5 }}")
-    if verb == "scroll" and not isinstance(target, (str, int, float)):
+    if verb == "scroll" and (not isinstance(target, (str, int, float)) or isinstance(target, bool)):
         raise FilmError(f'{where}: scroll takes a selector, "top", "bottom" or a pixel offset')
     if verb not in ("wait", "scroll") and not (isinstance(target, str) and target.strip()):
         raise FilmError(f"{where}: {verb} needs text, e.g. {{ {verb} = \"…\" }}")

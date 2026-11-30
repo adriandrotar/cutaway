@@ -3,6 +3,7 @@ spotlight, captions and cards. Things on the page (where a button is, how far a 
 their action starts, through a Page, so the same director drives both the recording and the live preview."""
 from __future__ import annotations
 
+import json
 import math
 import sys
 from dataclasses import dataclass, field
@@ -88,7 +89,9 @@ class Director:
         for scene in plan.scenes:
             for timed in scene.actions:
                 self.actions.append((timed, scene.scene.id, scene.end))
-        self.events = sorted(events_for(self.actions), key=lambda e: (e.at, e.order))
+        # At the same moment, an earlier action finishes first: a script that opens a menu runs before the next
+        # action looks for an item in it.
+        self.events = sorted(events_for(self.actions), key=lambda e: (e.at, e.action, e.order))
         self.pointer = pointer_spans(self.actions)
         self.spots = spot_spans(self.actions)
         self.next_event = 0
@@ -176,6 +179,12 @@ class Director:
             if plan is None:
                 raise ActionError(f"{where}: no element matches {action.target!r}")
             resolved.scroll = plan
+            screens = abs(plan.end - plan.start) / self.height
+            if timed.duration and screens / timed.duration > FASTEST_SCROLL:
+                slower = max(2.0, round(screens / FASTEST_SCROLL * 2) / 2)
+                target = json.dumps(action.target) if isinstance(action.target, str) else action.target
+                print(f"! {where}: scrolling {screens:.0f} screens in {timed.duration:.1f} s is a blur; give it "
+                      f"longer, e.g. {{ scroll = {target}, for = {slower:g} }}", file=sys.stderr)
 
     def under_captions(self, page: Page, selector: str, rect: Rect, where: str) -> None:
         band = self.height * (1 - CAPTION_BAND)
@@ -342,6 +351,7 @@ def spot_spans(actions: list[tuple[Timed, str, float]]) -> list[tuple[str, float
 
 
 AUTO_ZOOM_LIMIT = 2.5
+FASTEST_SCROLL = 3.0  # screens a second a viewer can still follow
 CAPTION_BAND = 0.13  # the bottom of the frame a caption (of up to two lines) covers
 MEANINGFUL_ZOOM = 1.15  # closer than this, a zoom shows nothing new
 

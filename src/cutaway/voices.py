@@ -86,8 +86,12 @@ def resolve(voice: Voice) -> Voice:
     return Voice("silent", voice.voice, voice.speed, voice.settings)
 
 
+NOT_SOUND = {"check_model"}  # [voice] settings that don't change the recording, so changing them re-records nothing
+
+
 def fingerprint(voice: Voice, line: Line) -> str:
-    data = json.dumps([3, voice.engine, voice.voice, voice.speed, voice.settings, line.text], sort_keys=True)
+    sound = {key: value for key, value in voice.settings.items() if key not in NOT_SOUND}
+    data = json.dumps([3, voice.engine, voice.voice, voice.speed, sound, line.text], sort_keys=True)
     return hashlib.sha256(data.encode()).hexdigest()[:12]
 
 

@@ -1,6 +1,7 @@
 """The steps that turn a film.toml into a video: narrate, check, time, mix, record and encode; and the live preview."""
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import math
@@ -8,6 +9,8 @@ import sys
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
+
+from playwright.sync_api import Error as PlaywrightError
 
 from cutaway import check, media, voices
 from cutaway.browser import film_url, open_page
@@ -44,7 +47,7 @@ def listen(film: Film, voice: Voice, clips: dict[str, Path], model: str) -> dict
     script = {line.key: line.text for line in voices.lines_of(film)}
     passed_file = film.work / "checked.json"
     passed: set[str] = set(json.loads(passed_file.read_text())) if passed_file.exists() else set()
-    todo = {key: clip for key, clip in clips.items() if heard_key(clip, model) not in passed}
+    todo = {key: clip for key, clip in clips.items() if heard_key(clip, model, script[key]) not in passed}
     if not todo:
         print("✓ Narration checked (no line changed since)")
         return clips
@@ -52,7 +55,7 @@ def listen(film: Film, voice: Voice, clips: dict[str, Path], model: str) -> dict
         results = check.listen(todo, script, model, film.title)
         for result in results:
             if result.ok:
-                passed.add(heard_key(todo[result.key], model))
+                passed.add(heard_key(todo[result.key], model, script[result.key]))
                 print(f"  ✓ {result.key}")
             else:
                 print(f"  ✗ {result.key}: missing “{' '.join(result.missing)}” (heard: “{result.heard}”)")
@@ -71,9 +74,12 @@ def listen(film: Film, voice: Voice, clips: dict[str, Path], model: str) -> dict
         "--no-check.")
 
 
-def heard_key(clip: Path, model: str) -> str:
-    """What a passed check is remembered by: the sound itself, so a re-recorded take is listened to again."""
-    return f"{hashlib.sha256(clip.read_bytes()).hexdigest()[:16]}:{model}"
+def heard_key(clip: Path, model: str, text: str) -> str:
+    """What a passed check is remembered by: the sound and the words it was checked against, so a re-recorded take,
+    or a line whose words changed while its recording didn't (your own recordings), is listened to again."""
+    sound = hashlib.sha256(clip.read_bytes()).hexdigest()[:16]
+    words = hashlib.sha256(text.encode()).hexdigest()[:8]
+    return f"{sound}:{words}:{model}"
 
 
 def timing(film: Film, clips: dict[str, Path]) -> Plan:
@@ -106,17 +112,18 @@ def make(film: Film, options: Options) -> Path:
     the_plan = timing(film, clips)
     audio = soundtrack(film, the_plan, clips)
     options.out.mkdir(parents=True, exist_ok=True)
-    video = options.out / f"{film.name}{'-draft' if options.draft else ''}.mp4"
+    name = f"{film.name}-draft" if options.draft else film.name  # a draft never replaces the final's files
+    video = options.out / f"{name}.mp4"
     record(film, the_plan, audio, video, 0.5 if options.draft else 1.0)
-    (options.out / f"{film.name}.srt").write_text(srt(the_plan.cues), encoding="utf-8")
-    made = [video, options.out / f"{film.name}.srt"]
+    (options.out / f"{name}.srt").write_text(srt(the_plan.cues), encoding="utf-8")
+    made = [video, options.out / f"{name}.srt"]
     if options.gif:
-        media.gif(video, options.out / f"{film.name}.gif")
-        made.append(options.out / f"{film.name}.gif")
+        media.gif(video, options.out / f"{name}.gif")
+        made.append(options.out / f"{name}.gif")
     if options.poster:
         first = the_plan.scenes[0]
-        media.poster(video, first.start + min(first.length / 2, 2.0), options.out / f"{film.name}.jpg")
-        made.append(options.out / f"{film.name}.jpg")
+        media.poster(video, first.start + min(first.length / 2, 2.0), options.out / f"{name}.jpg")
+        made.append(options.out / f"{name}.jpg")
     minutes, seconds = divmod(int(time.monotonic() - started), 60)
     print(f"✓ {the_plan.total:.1f} s film in {minutes}m{seconds:02d}s:")
     for path in made:
@@ -164,6 +171,12 @@ def progress(frame: int, frames: int, fps: int, total: float, spent: float) -> N
     print(f"\r{line}  " if live else line, end="" if live else "\n", flush=True)
 
 
+SOUND = """t => { if (window.__cutawayAudio) return;
+  const a = window.__cutawayAudio = new Audio('/__cutaway__/mix.wav');
+  a.addEventListener('loadedmetadata', () => { a.currentTime = t; }, { once: true });
+  a.play().catch(() => {}); }"""
+
+
 def preview(film: Film) -> None:
     """Plays the film live in a browser window, with its sound: for working on timing and actions without
     recording. The camera's zoom shows as a frame rather than a crop."""
@@ -174,10 +187,12 @@ def preview(film: Film) -> None:
     with film_url(film) as url, open_page(film, url, recording=False) as (page, screen):
         page.page.route("**/__cutaway__/mix.wav", lambda route: route.fulfill(body=body, content_type="audio/wav"))
         director = Director(film, the_plan, screen.width, screen.height)
-        page.page.evaluate("() => { window.__cutawayAudio = new Audio('/__cutaway__/mix.wav'); "
-                           "return window.__cutawayAudio.play().catch(() => {}); }")
-        began = time.monotonic()
+        began, heard_at = time.monotonic(), -1.0
         while (t := time.monotonic() - began) < the_plan.total:
+            if t - heard_at >= 0.5:  # a page that navigated has dropped the sound: start it again where the film is
+                heard_at = t
+                with contextlib.suppress(PlaywrightError):  # mid-navigation; the next check catches up
+                    page.page.evaluate(SOUND, t)
             director.advance(t, page)
             state = director.frame(t)
             page.follow(state)
